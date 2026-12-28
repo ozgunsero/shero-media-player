@@ -1,0 +1,8 @@
+[plugin]
+id = "hello-osd"
+name = "Hello OSD"
+version = "0.1.0"
+author = "Shero Media Player contributors"
+description = "Eklenti başlatıldığında ekranda bir OSD bildirimi gösterir. Örnek eklenti."
+entry = "hello_osd.wasm"
+permissions = ["osd"]

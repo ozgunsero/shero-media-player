@@ -1,0 +1,10 @@
+# Eklenti şablonu. Bu dizin "_" ile başladığı için yüklenmez; kopyalayıp kullanın.
+[plugin]
+id = "my-plugin"            # 1-64 karakter: a-z, 0-9, '-', '_'
+name = "My Plugin"
+version = "0.1.0"           # MAJOR.MINOR.PATCH
+author = "Your Name"
+description = "Kısa açıklama."
+entry = "my_plugin.wasm"    # Eklenti dizinine göre göreli
+# İstenen yetkiler: osd, playback.read, playback.control, subtitles.read, timer, shortcut
+permissions = ["osd"]

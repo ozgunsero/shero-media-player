@@ -1,0 +1,9 @@
+Paketteki libmpv-2.dll değiştirilmemiş bir üçüncü taraf derlemesidir ve uygulamadan ayrı, dinamik olarak yüklenir.
+Dosyayı uyumlu başka bir libmpv sürümüyle değiştirebilirsiniz.
+
+Derleme : mpv-dev-lgpl-x86_64-20261228-git-ec8b33a694.7z
+Kaynak  : https://github.com/zhongfly/mpv-winbuild (derleme betikleri)
+mpv     : https://github.com/mpv-player/mpv  (commit ec8b33a694)
+FFmpeg  : https://github.com/FFmpeg/FFmpeg   (commit a2d9195dd)
+
+mpv ve FFmpeg LGPL ile lisanslanmıştır; lisans metinleri bu klasördedir (LGPL-3.0, GPL-3.0'a atıf yapar).

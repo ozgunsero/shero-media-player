@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "note": "ÖRNEK MANİFEST. download_url değerleri PLACEHOLDER yer tutucudur (example.com) ve gerçek installer değildir. sha256 alanları bilerek boş bırakılmıştır; boş sha256 olan girdiler indirilmez. Gerçek bir sürüm yayınlanmadan önce url ve sha256 değerleri, resmi kaynaktan indirilip doğrulanarak doldurulmalıdır.",
+  "codecs": [
+    {
+      "id": "madvr",
+      "name": "madVR (örnek)",
+      "description": "Yer tutucu girdi. Gerçek madVR kurulum adresi ve SHA-256 değeri eklenmeli.",
+      "version": "0.0.0-placeholder",
+      "download_url": "https://example.com/PLACEHOLDER/madvr-setup.exe",
+      "sha256": "",
+      "installer": "exe",
+      "silent_args": ["/silent"]
+    },
+    {
+      "id": "lav-filters",
+      "name": "LAV Filters (örnek)",
+      "description": "Yer tutucu girdi. Gerçek LAV Filters MSI/EXE adresi ve SHA-256 değeri eklenmeli.",
+      "version": "0.0.0-placeholder",
+      "download_url": "https://example.com/PLACEHOLDER/lavfilters-setup.exe",
+      "sha256": "",
+      "installer": "exe",
+      "silent_args": ["/VERYSILENT", "/NORESTART"]
+    },
+    {
+      "id": "ac3filter",
+      "name": "AC3Filter (örnek)",
+      "description": "Yer tutucu MSI girdisi. Gerçek paket adresi ve SHA-256 değeri eklenmeli.",
+      "version": "0.0.0-placeholder",
+      "download_url": "https://example.com/PLACEHOLDER/ac3filter-setup.msi",
+      "sha256": "",
+      "installer": "msi",
+      "silent_args": ["/qn", "/norestart"]
+    }
+  ]
+}
