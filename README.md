@@ -29,7 +29,7 @@ DLL bulunamazsa uygulama yine açılır ve nedenini ekranda gösterir. Yüklenen
   canlı gecikme ayarı; UTF-8 olmayan dosyalar için seçilebilir kodlama.
 - **Dil:** Türkçe ve İngilizce; Ayarlar > Genel ya da sağ tuş > Görünüm altındaki "Dil / Language" ile yeniden başlatmadan değişir.
   İlk açılışta Windows bölge ayarına göre seçilir.
-- **Arayüz:** gizlenebilen oynatma listesi (alt çubuktaki düğme ya da P), dallı sağ tuş menüsü, açık/koyu/sistem teması, vurgu rengi, arayüz ölçeği, aranabilir ayarlar,
+- **Arayüz:** iki temaya uyan 67 özel ikon, ses çubuğunda fare tekerleği, gizlenebilen oynatma listesi (alt çubuktaki düğme ya da P), dallı sağ tuş menüsü, açık/koyu/sistem teması, vurgu rengi, arayüz ölçeği, aranabilir ayarlar,
   çakışmaları gösteren kısayol düzenleyici, ayarları dosyaya aktarma ve geri alma.
 - **Eklentiler:** wasmtime ile yalıtılmış WebAssembly eklentileri. Örnek: `hello-osd` (pakette `examples`, depoda `plugins` klasöründe), şablon: `plugins/_template`.
 

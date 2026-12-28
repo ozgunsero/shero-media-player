@@ -1,43 +1,40 @@
 # İkon listesi
 
-Shero Media Player 0.3.0 arayüzündeki butonlar ve kategoriler. "Dosya adı" sütunu, çizilecek ikonun adıdır.
+Shero Media Player arayüzündeki 67 ikon ve kullanıldıkları yerler. Dosyalar `assets/icons/<dosya adı>.png`
+altındadır ve derlerken exe'ye gömülür.
 
-## Çizim kuralları
+## İkon değiştirme
 
-- **Biçim:** SVG. Çizim programı SVG veremiyorsa saydam zeminli 128×128 PNG.
-- **Tuval:** 24×24 (`viewBox="0 0 24 24"`), kenarlarda 2 birim boşluk.
-- **Renk:** Tek renk çizilirse uygulama ikonu temaya göre boyayabilir: normal, soluk (pasif) ve vurgu rengi (açık).
-  Çok renkli çizilirse ikon hem koyu hem açık zeminde okunmalıdır.
-- **Kalınlık:** Bütün sette aynı çizgi kalınlığı; öneri 2 birim. İkonlar ekranda yaklaşık 16–24 piksel görünür, ince ayrıntı kaybolur.
-- **Yazı:** İkonun içinde Türkçe ya da İngilizce sözcük olmamalı; arayüz iki dilli. Rakam olabilir.
-- **Zemin:** Yalnızca simge çizilir. Buton zemini ve üzerine gelme rengi uygulamadan gelir.
+- **Biçim:** 96×96 piksel, saydam zeminli PNG. Aynı adla üzerine yazıp uygulamayı yeniden derleyin.
+- **Renk:** Çizimler koyu zemin içindir. Açık temada uygulama turuncu ve mavi tonları kendisi koyulaştırır.
+- **Boyut:** Ekranda 20–28 piksel görünür, ince ayrıntı kaybolur.
+- **Yazı:** İkonun içinde Türkçe ya da İngilizce sözcük olmamalı; arayüz iki dilli. Rakam ve kısaltma olabilir.
 
-## 1. Alt kontrol çubuğu (13 ikon, en görünür olanlar)
+## 1. Alt kontrol çubuğu (13 ikon)
 
-| # | Dosya adı | Buton | İngilizcesi | Şu an |
-|---|---|---|---|---|
-| 1 | `previous` | Önceki | Previous | simge |
-| 2 | `play` | Oynat | Play | simge |
-| 3 | `pause` | Duraklat | Pause | simge |
-| 4 | `stop` | Durdur | Stop | simge |
-| 5 | `next` | Sonraki | Next | simge |
-| 6 | `seek-back` | 5 saniye geri | Back 5 s | yazı: −5s |
-| 7 | `seek-forward` | 5 saniye ileri | Forward 5 s | yazı: +5s |
-| 8 | `volume-on` | Ses açık | Sound on | simge |
-| 9 | `volume-off` | Sessiz | Muted | simge |
-| 10 | `screenshot` | Ekran görüntüsü | Screenshot | simge |
-| 11 | `playlist` | Oynatma listesini göster / gizle | Show / hide playlist | simge |
-| 12 | `fullscreen` | Tam ekran | Full screen | simge |
-| 13 | `fullscreen-exit` | Tam ekrandan çık | Exit full screen | simge |
+| # | Dosya adı | Buton | İngilizcesi |
+|---|---|---|---|
+| 1 | `previous` | Önceki | Previous |
+| 2 | `play` | Oynat | Play |
+| 3 | `pause` | Duraklat | Pause |
+| 4 | `stop` | Durdur | Stop |
+| 5 | `next` | Sonraki | Next |
+| 6 | `seek-back` | 5 saniye geri | Back 5 s |
+| 7 | `seek-forward` | 5 saniye ileri | Forward 5 s |
+| 8 | `volume-on` | Ses açık | Sound on |
+| 9 | `volume-off` | Sessiz | Muted |
+| 10 | `screenshot` | Ekran görüntüsü | Screenshot |
+| 11 | `playlist` | Oynatma listesini göster / gizle | Show / hide playlist |
+| 12 | `fullscreen` | Tam ekran | Full screen |
+| 13 | `fullscreen-exit` | Tam ekrandan çık | Exit full screen |
 
 `play` ile `pause`, `volume-on` ile `volume-off`, `fullscreen` ile `fullscreen-exit` aynı butonun iki hâlidir;
-aynı boyda ve aynı ağırlıkta durmalıdır. `playlist` tek çizimdir, liste açıkken vurgu rengiyle boyanır.
-
-Çubukta ikonsuz iki öğe daha var: hız seçimi ve ses kaydırıcısı.
+aynı boyda ve aynı ağırlıkta durmalıdır. `playlist` tek çizimdir, liste açıkken zemini vurgu rengiyle dolar.
+Hız seçiminin yanında `speed` ikonu durur.
 
 ## 2. Ayar kategorileri (9 ikon)
 
-Ayarlar penceresinin sol sütunu. Şu an hepsi yalnızca yazı.
+Ayarlar penceresinin sol sütunu.
 
 | # | Dosya adı | Kategori | İngilizcesi | İçindekiler |
 |---|---|---|---|---|
@@ -51,22 +48,22 @@ Ayarlar penceresinin sol sütunu. Şu an hepsi yalnızca yazı.
 | 8 | `cat-shortcuts` | Kısayollar | Shortcuts | klavye kısayolları |
 | 9 | `cat-advanced` | Gelişmiş | Advanced | log, önbellek, libmpv parametreleri |
 
-## 3. Menü kategorileri (4 yeni ikon)
+## 3. Menü kategorileri (4 ikon)
 
-Üst menü ve sağ tuş menüsünün dalları. Dördü ayar kategorileriyle aynı ikonu kullanabilir.
+Üst menü ve sağ tuş menüsünün dalları. Dördü ayar kategorileriyle aynı ikonu kullanır.
 
 | Menü | İngilizcesi | Dosya adı |
 |---|---|---|
-| Dosya (sağ tuşta: Aç) | File / Open | `menu-file` (yeni) |
+| Dosya (sağ tuşta: Aç) | File / Open | `menu-file` |
 | Oynatma | Playback | `cat-playback` |
-| Video | Video | `menu-video` (yeni) |
+| Video | Video | `menu-video` |
 | Ses | Audio | `cat-audio` |
-| Ekolayzır | Equalizer | `menu-equalizer` (yeni) |
+| Ekolayzır | Equalizer | `menu-equalizer` |
 | Altyazı | Subtitles | `cat-subtitles` |
 | Görünüm | View | `cat-appearance` |
-| Araçlar | Tools | `menu-tools` (yeni) |
+| Araçlar | Tools | `menu-tools` |
 
-## 4. Menü öğeleri (isteğe bağlı, 27 ikon)
+## 4. Menü öğeleri (27 ikon)
 
 | Menü | Dosya adı | Öğe | İngilizcesi |
 |---|---|---|---|
@@ -99,10 +96,9 @@ Ayarlar penceresinin sol sütunu. Şu an hepsi yalnızca yazı.
 | Ekolayzır | `presets` | Hazır presetler / Kendi presetlerim | Built-in / My presets |
 
 Eklentiler `cat-plugins`, Codec Yöneticisi `cat-codecs`, oynatma, ekran görüntüsü, tam ekran, sessiz ve
-oynatma listesi öğeleri de 1. bölümdeki ikonları kullanabilir. Tema ikonları üst çubuğun sağındaki
-Koyu / Açık / Sistem butonlarında da kullanılabilir.
+oynatma listesi öğeleri 1. bölümdeki ikonları kullanır. Tema ikonları üst çubuğun sağındaki üç butonda da durur.
 
-## 5. Oynatma listesi ve pencere butonları (isteğe bağlı, 14 ikon)
+## 5. Oynatma listesi ve pencere butonları (14 ikon)
 
 | Dosya adı | Kullanıldığı butonlar | İngilizcesi |
 |---|---|---|
@@ -121,9 +117,4 @@ Koyu / Açık / Sistem butonlarında da kullanılabilir.
 | `install` | Eklenti yükle, seçilenleri kur | Install |
 | `copy` | Sistem bilgisini kopyala | Copy |
 
-Onay pencerelerindeki Aç, Kur, İptal ve Vazgeç butonlarının yazı olarak kalması önerilir.
-
-## Öncelik
-
-Uygulamanın görünüşünü en çok 1, 2 ve 3. bölümler değiştirir: 13 + 9 + 4 = **26 ikon**.
-4 ve 5. bölümler (27 + 14 = 41 ikon) sonradan eklenebilir.
+Onay pencerelerindeki Aç, Kur, İptal ve Vazgeç butonları yalnızca yazıdır.

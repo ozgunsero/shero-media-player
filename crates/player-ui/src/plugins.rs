@@ -18,6 +18,7 @@ use plugin_legacy_bridge::scan::{scan_directory, CompatStatus, ScanOptions, Scan
 use plugin_wasm::{PlayerHost, PluginManager, PluginStatus, SandboxConfig};
 
 use crate::host_bridge::{BridgeHandle, UiHost};
+use crate::icons::Icon;
 use crate::theme::ThemeTokens;
 
 pub const WASM_DIR_NAME: &str = "plugins";
@@ -229,7 +230,7 @@ pub fn show_panel(ui: &mut egui::Ui, tokens: &ThemeTokens, ctrl: &mut PluginsCon
     // --- Wasm eklentileri ---
     ui.horizontal(|ui| {
         ui.label(RichText::new(tr("Wasm eklentileri", "Wasm plugins")).strong().color(tokens.text_primary));
-        if ui.button(tr("Eklenti yükle…", "Install plugin…")).on_hover_text(tr("Eklenti klasörünü (plugin.toml içeren) seçin", "Choose the plugin folder (the one with plugin.toml)")).clicked() {
+        if ui.button(Icon::Install.with(ui, tr("Eklenti yükle…", "Install plugin…"))).on_hover_text(tr("Eklenti klasörünü (plugin.toml içeren) seçin", "Choose the plugin folder (the one with plugin.toml)")).clicked() {
             if let Some(dir) = rfd::FileDialog::new().set_title(tr("Eklenti klasörü seç", "Choose the plugin folder")).pick_folder() {
                 ctrl.install_dialog_source = Some(dir);
             }
@@ -271,7 +272,7 @@ pub fn show_panel(ui: &mut egui::Ui, tokens: &ThemeTokens, ctrl: &mut PluginsCon
                     PluginStatus::Disabled => ui.label(RichText::new(tr("Devre dışı", "Disabled")).color(tokens.text_secondary)),
                     PluginStatus::Error(e) => ui.label(RichText::new(trf!("Hata: {e}", "Error: {e}")).color(tokens.danger)),
                 };
-                if slot.writable && ui.small_button(tr("Kaldır", "Remove")).clicked() {
+                if slot.writable && ui.small_button(Icon::Remove.with(ui, tr("Kaldır", "Remove"))).clicked() {
                     uninstall_request = Some((slot_index, p.id.clone()));
                 }
             });
@@ -331,7 +332,7 @@ pub fn show_panel(ui: &mut egui::Ui, tokens: &ThemeTokens, ctrl: &mut PluginsCon
     // --- Uyumluluk taraması ---
     ui.label(RichText::new(tr("PotPlayer / KMPlayer uyumluluk taraması", "PotPlayer / KMPlayer compatibility scan")).strong().color(tokens.text_primary));
     ui.horizontal(|ui| {
-        if ui.add_enabled(!ctrl.legacy_busy, egui::Button::new(tr("Klasör seç ve tara…", "Choose a folder and scan…"))).clicked() {
+        if ui.add_enabled(!ctrl.legacy_busy, egui::Button::new(Icon::Scan.with(ui, tr("Klasör seç ve tara…", "Choose a folder and scan…")))).clicked() {
             if let Some(dir) = rfd::FileDialog::new().set_title(tr("Eklenti klasörü seç", "Choose the plugin folder")).pick_folder() {
                 ctrl.start_legacy_scan(dir);
             }
@@ -350,7 +351,7 @@ pub fn show_panel(ui: &mut egui::Ui, tokens: &ThemeTokens, ctrl: &mut PluginsCon
             "Desteklenen: {} · Kısmi: {} · Desteklenmeyen: {}", "Supported: {} · Partial: {} · Not supported: {}",
             report.summary.supported, report.summary.partial, report.summary.unsupported
         ));
-        if ui.button(tr("Raporu JSON olarak kaydet…", "Save report as JSON…")).clicked() {
+        if ui.button(Icon::Save.with(ui, tr("Raporu JSON olarak kaydet…", "Save report as JSON…"))).clicked() {
             if let Some(path) = rfd::FileDialog::new().set_file_name(tr("uyumluluk-raporu.json", "compatibility-report.json")).save_file() {
                 if let Err(e) = report.write_json(&path) {
                     ctrl.legacy_error = Some(trf!("Rapor yazılamadı: {e}", "Could not write the report: {e}"));

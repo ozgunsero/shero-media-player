@@ -8,6 +8,7 @@ use eframe::egui::{self, RichText};
 
 use crate::app::ShApp;
 use crate::config::{self, UiConfig};
+use crate::icons::{category_icon, theme_icon, Icon};
 use crate::eq::{self, BAND_FREQUENCIES_HZ, GAIN_MAX_DB, GAIN_MIN_DB};
 use crate::mpv_backend::eq_from_config;
 use player_core::{Preset, PresetLibrary, RepeatMode};
@@ -155,7 +156,7 @@ impl ShApp {
                         let selected = self.settings_category == cat;
                         let text = cat.label().get();
                         ui.add_enabled_ui(has_hits, |ui| {
-                            if ui.add(egui::Button::new(text).selected(selected).min_size([190.0, 28.0].into())).clicked() {
+                            if ui.add(egui::Button::new((category_icon(cat).image(ui, 28.0), text)).selected(selected).min_size([190.0, 36.0].into())).clicked() {
                                 self.settings_category = cat;
                             }
                         });
@@ -236,7 +237,7 @@ impl ShApp {
             if show("config_io") {
                 setting_row(ui, tokens, tr("Ayarları dosyaya aktar / dosyadan al", "Export settings to a file / import from a file"), false, |ui| {
                     let dialog = || rfd::FileDialog::new().add_filter("TOML", &["toml"]);
-                    if ui.button(tr("İçe aktar…", "Import…")).clicked() {
+                    if ui.button(Icon::Import.with(ui, tr("İçe aktar…", "Import…"))).clicked() {
                         if let Some(path) = dialog().pick_file() {
                             let parsed = std::fs::read_to_string(&path)
                                 .map_err(|e| e.to_string())
@@ -255,7 +256,7 @@ impl ShApp {
                             }
                         }
                     }
-                    if ui.button(tr("Dışa aktar…", "Export…")).clicked() {
+                    if ui.button(Icon::Export.with(ui, tr("Dışa aktar…", "Export…"))).clicked() {
                         if let Some(path) = dialog().set_file_name(tr("shero-ayarlar.toml", "shero-settings.toml")).save_file() {
                             match config::save_to(&path, &self.config) {
                                 Ok(()) => self.set_status(tr("Ayarlar dışa aktarıldı", "Settings exported"), false),
@@ -267,7 +268,7 @@ impl ShApp {
             }
             if show("reset") {
                 setting_row(ui, tokens, tr("Tüm ayarları varsayılana döndür", "Restore all settings to defaults"), false, |ui| {
-                    if ui.button(tr("Sıfırla…", "Reset…")).clicked() {
+                    if ui.button(Icon::Reset.with(ui, tr("Sıfırla…", "Reset…"))).clicked() {
                         let answer = rfd::MessageDialog::new()
                             .set_title(tr("Ayarları sıfırla", "Reset settings"))
                             .set_description(tr("Kısayollar dahil tüm ayarlar varsayılana dönecek. Kendi ekolayzır presetleriniz silinmez.", "All settings, including shortcuts, will return to their defaults. Your own equalizer presets are kept."))
@@ -289,7 +290,7 @@ impl ShApp {
                 setting_row(ui, tokens, tr("Tema (anında uygulanır)", "Theme (applied immediately)"), false, |ui| {
                     for choice in ThemeChoice::ALL.iter().rev() {
                         let selected = self.config.appearance.theme == *choice;
-                        if ui.add(egui::Button::new(choice.label()).selected(selected)).clicked() {
+                        if ui.add(egui::Button::new(theme_icon(*choice).with(ui, choice.label())).selected(selected)).clicked() {
                             self.config.appearance.theme = *choice;
                         }
                     }
@@ -378,10 +379,10 @@ impl ShApp {
             for (i, path) in list.iter().enumerate() {
                 let name = std::path::Path::new(path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.clone());
                 setting_row(ui, tokens, &name, false, |ui| {
-                    if ui.button(tr("Kaldır", "Remove")).clicked() {
+                    if ui.button(Icon::Remove.with(ui, tr("Kaldır", "Remove"))).clicked() {
                         remove = Some(i);
                     }
-                    if ui.add_enabled(i > 0, egui::Button::new(tr("Yukarı", "Up"))).clicked() {
+                    if ui.add_enabled(i > 0, egui::Button::new(Icon::MoveUp.with(ui, tr("Yukarı", "Up")))).clicked() {
                         up = Some(i);
                     }
                 });
@@ -395,7 +396,7 @@ impl ShApp {
             if list.is_empty() {
                 ui.label(RichText::new(tr("Etkin gölgelendirici yok.", "No active shaders.")).color(tokens.text_secondary));
             }
-            if ui.button(tr("Ekle…", "Add…")).clicked() {
+            if ui.button(Icon::Add.with(ui, tr("Ekle…", "Add…"))).clicked() {
                 for path in rfd::FileDialog::new().add_filter("GLSL", &["glsl", "hook"]).pick_files().unwrap_or_default() {
                     let path = path.to_string_lossy().into_owned();
                     if !list.contains(&path) {
@@ -413,7 +414,7 @@ impl ShApp {
             |ui| {
                 if show("screenshot_dir") {
                     setting_row(ui, tokens, tr("Ekran görüntüsü klasörü", "Screenshot folder"), false, |ui| {
-                        if ui.button(tr("Seç…", "Choose…")).clicked() {
+                        if ui.button(Icon::OpenFolder.with(ui, tr("Seç…", "Choose…"))).clicked() {
                             if let Some(dir) = rfd::FileDialog::new().pick_folder() {
                                 self.config.playback.screenshot_dir = dir.to_string_lossy().into_owned();
                             }
@@ -512,7 +513,7 @@ impl ShApp {
                     let mut draft: String = ui.data_mut(|d| d.get_temp(draft_id).unwrap_or_default());
                     ui.add(egui::TextEdit::singleline(&mut draft).desired_width(140.0).hint_text(tr("Preset adı", "Preset name")));
                     ui.data_mut(|d| d.insert_temp(draft_id, draft.clone()));
-                    if ui.button(tr("Kaydet", "Save")).clicked() {
+                    if ui.button(Icon::Save.with(ui, tr("Kaydet", "Save"))).clicked() {
                         let name = draft.trim().to_string();
                         let preset = Preset::new(name.clone(), eq_from_config(&self.config.audio));
                         let exists = self.presets.find(&name).is_some() && !PresetLibrary::is_builtin(&name);
@@ -527,7 +528,7 @@ impl ShApp {
                     }
                     let current = self.config.audio.eq_preset.clone();
                     let user = self.presets.user_presets().iter().any(|p| p.name == current);
-                    if ui.add_enabled(user, egui::Button::new(tr("Sil", "Delete"))).clicked() {
+                    if ui.add_enabled(user, egui::Button::new(Icon::Delete.with(ui, tr("Sil", "Delete")))).clicked() {
                         match self.presets.remove(&current).and_then(|_| self.presets.save(&self.presets_path)) {
                             Ok(()) => {
                                 self.config.audio.eq_preset = "Flat".into();
@@ -625,7 +626,7 @@ impl ShApp {
         card(ui, tokens, tr("Eklentiler", "Plugins"), &["plugins"], show, |ui| {
             if show("plugins") {
                 setting_row(ui, tokens, tr("Wasm eklentileri", "Wasm plugins"), false, |ui| {
-                    if ui.button(tr("Ayrı pencerede aç", "Open in separate window")).clicked() {
+                    if ui.button(Icon::CatPlugins.with(ui, tr("Ayrı pencerede aç", "Open in separate window"))).clicked() {
                         self.plugins_window = true;
                     }
                 });
@@ -640,7 +641,7 @@ impl ShApp {
         card(ui, tokens, tr("Codec Yöneticisi", "Codec Manager"), &["codecs"], show, |ui| {
             if show("codecs") {
                 setting_row(ui, tokens, tr("Bağımsız pencerede aç", "Open in separate window"), false, |ui| {
-                    if ui.button(tr("Codec Yöneticisi", "Codec Manager")).clicked() {
+                    if ui.button(Icon::CatCodecs.with(ui, tr("Codec Yöneticisi", "Codec Manager"))).clicked() {
                         self.codecs_window = true;
                     }
                 });
@@ -657,7 +658,7 @@ impl ShApp {
                 return;
             }
             ui.horizontal(|ui| {
-                if ui.button(tr("Tümünü varsayılana döndür", "Restore all defaults")).clicked() {
+                if ui.button(Icon::Reset.with(ui, tr("Tümünü varsayılana döndür", "Restore all defaults"))).clicked() {
                     self.config.shortcuts = shortcuts::default_shortcuts();
                 }
             });
@@ -710,7 +711,7 @@ impl ShApp {
             }
             if show("open_logs") {
                 setting_row(ui, tokens, tr("Log klasörünü aç", "Open log folder"), false, |ui| {
-                    if ui.button(tr("Aç", "Open")).clicked() {
+                    if ui.button(Icon::ShowInFolder.with(ui, tr("Aç", "Open"))).clicked() {
                         let dir = self.data_dir().join("logs");
                         if let Err(e) = crate::about::open_folder(&dir) {
                             self.set_status(e, true);

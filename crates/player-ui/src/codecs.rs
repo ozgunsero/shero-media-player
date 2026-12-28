@@ -19,6 +19,7 @@ use codec_manager::{
 use eframe::egui::{self, RichText};
 use tokio::sync::mpsc::UnboundedReceiver;
 
+use crate::icons::Icon;
 use crate::theme::ThemeTokens;
 
 pub const MANIFEST_FILE_NAME: &str = "codecs_manifest.json";
@@ -287,10 +288,10 @@ pub fn show_panel(ui: &mut egui::Ui, tokens: &ThemeTokens, ctrl: &mut CodecContr
 
     ui.add_space(4.0);
     ui.horizontal_wrapped(|ui| {
-        if ui.add_enabled(!ctrl.is_busy(), egui::Button::new(tr("Sistemi tara", "Scan system"))).clicked() {
+        if ui.add_enabled(!ctrl.is_busy(), egui::Button::new(Icon::Scan.with(ui, tr("Sistemi tara", "Scan system")))).clicked() {
             ctrl.start_scan();
         }
-        if ui.add_enabled(!ctrl.is_busy(), egui::Button::new(tr("Manifest yükle…", "Load manifest…"))).clicked() {
+        if ui.add_enabled(!ctrl.is_busy(), egui::Button::new(Icon::Import.with(ui, tr("Manifest yükle…", "Load manifest…")))).clicked() {
             if let Some(path) = rfd::FileDialog::new().add_filter("JSON", &["json"]).set_title(tr("codecs_manifest.json seç", "Choose codecs_manifest.json")).pick_file() {
                 ctrl.load_manifest(path);
             }
@@ -381,7 +382,7 @@ pub fn show_panel(ui: &mut egui::Ui, tokens: &ThemeTokens, ctrl: &mut CodecContr
     ui.separator();
     ui.horizontal(|ui| {
         let can_start = !installing && !ctrl.busy && !ctrl.selected.is_empty();
-        if ui.add_enabled(can_start, egui::Button::new(trf!("Seçilenleri kur ({})", "Install selected ({})", ctrl.selected.len()))).clicked() {
+        if ui.add_enabled(can_start, egui::Button::new(Icon::Install.with(ui, trf!("Seçilenleri kur ({})", "Install selected ({})", ctrl.selected.len())))).clicked() {
             ctrl.confirm_open = true;
         }
         if installing && ui.button(tr("İptal", "Cancel")).clicked() {

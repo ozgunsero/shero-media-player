@@ -11,6 +11,7 @@ use crate::mpv_backend::{self, MpvBackend};
 use crate::video::{self, Engine, SharedVideo};
 use std::sync::{Arc, Mutex};
 use player_core::{Preset, PresetLibrary, Player, RepeatMode, ResumeStore, SubtitleSelection, TrackKind};
+use crate::icons::{icon_button, toggle_button, volume_button, Icon, VolumeAnimation, TEXT_ICON};
 use crate::host_bridge::{self, BridgeCommand, BridgeHandle, BridgeState};
 use crate::codecs::CodecController;
 use crate::plugins::PluginsController;
@@ -87,6 +88,9 @@ pub struct ShApp {
     pub(crate) codec: CodecController,
     pub(crate) plugins: PluginsController,
     pub(crate) logo: Option<eframe::egui::TextureHandle>,
+    /// Ses tekerleğinin henüz tam yüzdeye ulaşmamış kısmı.
+    wheel_rest: f32,
+    volume_animation: VolumeAnimation,
     pub(crate) bridge: BridgeHandle,
     pub(crate) app_icon: Option<std::sync::Arc<eframe::egui::IconData>>,
     pub(crate) video: Option<Arc<Mutex<SharedVideo>>>,
@@ -139,6 +143,8 @@ impl ShApp {
             codec,
             plugins,
             logo: None,
+            wheel_rest: 0.0,
+            volume_animation: VolumeAnimation::default(),
             bridge,
             app_icon: None,
             video: None,
@@ -860,11 +866,11 @@ impl ShApp {
         ui.horizontal(|ui| {
             ui.label(RichText::new(tr("Oynatma listesi", "Playlist")).strong().color(tokens.text_primary));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.small_button(tr("Temizle", "Clear")).clicked() {
+                if ui.small_button(Icon::Clear.with(ui, tr("Temizle", "Clear"))).clicked() {
                     self.stop();
                     self.playlist.clear();
                 }
-                if ui.small_button(tr("Ekle…", "Add…")).clicked() {
+                if ui.small_button(Icon::Add.with(ui, tr("Ekle…", "Add…"))).clicked() {
                     self.pick_files();
                 }
             });
@@ -883,7 +889,7 @@ impl ShApp {
                 ui.horizontal(|ui| {
                     // Sağdan sola: önce × (yer ayrılır), kalan genişlik başlığa verilir ve kısaltılır.
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.small_button("×").on_hover_text(tr("Listeden kaldır", "Remove from list")).clicked() {
+                        if ui.small_button(Icon::Remove.image(ui, 18.0)).on_hover_text(tr("Listeden kaldır", "Remove from list")).clicked() {
                             remove = Some(i);
                         }
                         let label = format!("{}. {}", i + 1, item.title);
@@ -903,15 +909,15 @@ impl ShApp {
                         }
                         let source = item.source.clone();
                         resp.context_menu(|ui| {
-                            if ui.button(tr("Oynat", "Play")).clicked() {
+                            if ui.button(Icon::Play.with(ui, tr("Oynat", "Play"))).clicked() {
                                 select = Some(i);
                                 ui.close();
                             }
-                            if ui.button(tr("Listeden kaldır", "Remove from list")).clicked() {
+                            if ui.button(Icon::Remove.with(ui, tr("Listeden kaldır", "Remove from list"))).clicked() {
                                 remove = Some(i);
                                 ui.close();
                             }
-                            if ui.add_enabled(!player_core::is_url(&source), egui::Button::new(tr("Klasörde göster", "Show in folder"))).clicked() {
+                            if ui.add_enabled(!player_core::is_url(&source), egui::Button::new(Icon::ShowInFolder.with(ui, tr("Klasörde göster", "Show in folder")))).clicked() {
                                 if let Some(dir) = std::path::Path::new(&source).parent() {
                                     if let Err(e) = crate::about::open_folder(dir) {
                                         tracing::warn!("klasör açılamadı: {e}");
@@ -993,7 +999,6 @@ impl ShApp {
     }
 
     fn controls_bar(&mut self, ui: &mut egui::Ui, tokens: &ThemeTokens) {
-        use crate::icons::{icon_button, toggle_button, Icon};
         ui.add_space(4.0);
         let loaded = self.player.loaded;
         let has_playlist = !self.playlist.items().is_empty();
@@ -1025,7 +1030,7 @@ impl ShApp {
 
         // Satır 2: oynatma düğmeleri, süre, ses, hız, ekran görüntüsü, tam ekran.
         ui.horizontal(|ui| {
-            if icon_button(ui, Icon::Prev, tr("Önceki (PageUp)", "Previous (PageUp)"), has_playlist, tokens).clicked() && self.playlist.previous().is_some() {
+            if icon_button(ui, Icon::Previous, tr("Önceki (PageUp)", "Previous (PageUp)"), has_playlist, tokens).clicked() && self.playlist.previous().is_some() {
                 self.play_current();
             }
             let play_icon = if self.player.paused { Icon::Play } else { Icon::Pause };
@@ -1040,10 +1045,10 @@ impl ShApp {
                 self.play_current();
             }
             ui.add_space(6.0);
-            if ui.add_enabled(loaded, egui::Button::new("−5s")).clicked() {
+            if icon_button(ui, Icon::SeekBack, tr("5 sn geri (Sol)", "Back 5 s (Left)"), loaded, tokens).clicked() {
                 self.seek_relative(-5.0);
             }
-            if ui.add_enabled(loaded, egui::Button::new("+5s")).clicked() {
+            if icon_button(ui, Icon::SeekForward, tr("5 sn ileri (Sağ)", "Forward 5 s (Right)"), loaded, tokens).clicked() {
                 self.seek_relative(5.0);
             }
             ui.add_space(6.0);
@@ -1058,9 +1063,9 @@ impl ShApp {
                 let room = ui.available_width();
                 let show_speed = room >= 430.0;
                 if !show_speed {
-                    ui.spacing_mut().slider_width = (room - 220.0).clamp(20.0, 100.0);
+                    ui.spacing_mut().slider_width = (room - 228.0).clamp(20.0, 100.0);
                 }
-                let fs_icon = if self.player.fullscreen { Icon::ExitFullscreen } else { Icon::Fullscreen };
+                let fs_icon = if self.player.fullscreen { Icon::FullscreenExit } else { Icon::Fullscreen };
                 let fs_tip = if self.player.fullscreen { tr("Tam ekrandan çık (F)", "Exit full screen (F)") } else { tr("Tam ekran (F)", "Full screen (F)") };
                 if icon_button(ui, fs_icon, fs_tip, true, tokens).clicked() {
                     let ctx = ui.ctx().clone();
@@ -1088,9 +1093,21 @@ impl ShApp {
                     }
                     self.set_volume(vol);
                 }
-                let mute_icon = if self.player.muted { Icon::VolumeOff } else { Icon::VolumeOn };
-                if icon_button(ui, mute_icon, tr("Sessiz (M)", "Mute (M)"), true, tokens).clicked() {
+                let level = if self.player.muted { 0 } else { self.player.volume };
+                self.volume_animation.update(level, ui.input(|i| i.time));
+                let mute_resp = volume_button(ui, self.player.muted, tr("Sessiz (M)", "Mute (M)"), &self.volume_animation, tokens);
+                if mute_resp.clicked() {
                     self.set_muted(!self.player.muted);
+                }
+                // Hoparlör ve ses çubuğu üzerinde fare tekerleği sesi değiştirir.
+                if ui.rect_contains_pointer(mute_resp.rect.union(vol_resp.rect)) {
+                    let change = ui.input(|i| wheel_volume(&i.raw.events, &mut self.wheel_rest));
+                    if change > 0 && self.player.muted {
+                        self.set_muted(false);
+                    }
+                    if change != 0 && !self.player.muted {
+                        self.set_volume(self.player.volume as i32 + change);
+                    }
                 }
 
                 if show_speed {
@@ -1106,7 +1123,7 @@ impl ShApp {
                                 }
                             }
                         });
-                    ui.label(RichText::new(tr("Hız", "Speed")).color(tokens.text_secondary));
+                    ui.add(Icon::Speed.image(ui, TEXT_ICON)).on_hover_text(tr("Hız", "Speed"));
                 }
             });
         });
@@ -1205,18 +1222,18 @@ impl ShApp {
             });
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                if ui.button(tr("Yapılandırma klasörünü aç", "Open settings folder")).clicked() {
+                if ui.button(Icon::ShowInFolder.with(ui, tr("Yapılandırma klasörünü aç", "Open settings folder"))).clicked() {
                     let dir = self.data_dir();
                     if let Err(e) = about::open_folder(&dir) {
                         self.set_status(e, true);
                     }
                 }
-                if ui.button(tr("Log klasörünü aç", "Open log folder")).clicked() {
+                if ui.button(Icon::ShowInFolder.with(ui, tr("Log klasörünü aç", "Open log folder"))).clicked() {
                     if let Err(e) = about::open_folder(&self.data_dir().join("logs")) {
                         self.set_status(e, true);
                     }
                 }
-                if ui.button(tr("Sistem Bilgisini Kopyala", "Copy system information")).clicked() {
+                if ui.button(Icon::Copy.with(ui, tr("Sistem Bilgisini Kopyala", "Copy system information"))).clicked() {
                     ui.ctx().copy_text(about::system_info_text(self.player_ref.as_deref(), &hwdec));
                     self.set_status(tr("Sistem bilgisi panoya kopyalandı", "System information copied to the clipboard"), false);
                 }
@@ -1272,6 +1289,22 @@ pub(crate) fn track_label(t: &player_core::TrackInfo) -> String {
     parts.join(" ")
 }
 
+/// Tekerlek olaylarını ses değişimine çevirir: bir kademe klavyedeki gibi %5'tir.
+/// Dokunmatik yüzeyin küçük adımları `rest` içinde birikir.
+fn wheel_volume(events: &[egui::Event], rest: &mut f32) -> i32 {
+    for event in events {
+        if let egui::Event::MouseWheel { unit, delta, .. } = event {
+            *rest += 5.0 * match unit {
+                egui::MouseWheelUnit::Point => delta.y / 50.0,
+                egui::MouseWheelUnit::Line | egui::MouseWheelUnit::Page => delta.y,
+            };
+        }
+    }
+    let change = rest.trunc();
+    *rest -= change;
+    change as i32
+}
+
 impl eframe::App for ShApp {
     fn on_exit(&mut self, gl: Option<&eframe::glow::Context>) {
         self.save_resume();
@@ -1316,7 +1349,7 @@ impl eframe::App for ShApp {
 
         let fullscreen = self.player.fullscreen;
         if !fullscreen {
-            egui::Panel::top("top_bar").show(ui, |ui| self.top_bar(ui, &tokens));
+            egui::Panel::top("top_bar").show(ui, |ui| self.top_bar(ui));
             egui::Panel::bottom("controls").show(ui, |ui| self.controls_bar(ui, &tokens));
             egui::Panel::bottom("status").exact_size(24.0).show(ui, |ui| {
                 let (text, color) = match &self.status {
@@ -1396,6 +1429,18 @@ mod tests {
     fn separators_do_not_matter() {
         assert!(same_location("G:\\Film\\a.mp4", "G:/Film/a.mp4"));
         assert!(!same_location("G:/Film/a.mp4", "G:/Film/b.mp4"));
+    }
+
+    #[test]
+    fn wheel_changes_volume_in_steps_and_collects_small_moves() {
+        use super::{egui, wheel_volume};
+        let wheel = |unit, y| egui::Event::MouseWheel { unit, delta: egui::vec2(0.0, y), phase: egui::TouchPhase::Move, modifiers: Default::default(), source: egui::MouseWheelSource::Wheel };
+        let mut rest = 0.0;
+        assert_eq!(wheel_volume(&[wheel(egui::MouseWheelUnit::Line, 1.0)], &mut rest), 5);
+        assert_eq!(wheel_volume(&[wheel(egui::MouseWheelUnit::Line, -2.0)], &mut rest), -10);
+        assert_eq!(wheel_volume(&[], &mut rest), 0);
+        let total: i32 = (0..10).map(|_| wheel_volume(&[wheel(egui::MouseWheelUnit::Point, 5.0)], &mut rest)).sum();
+        assert!((4..=5).contains(&total), "{total}");
     }
 
     #[test]
