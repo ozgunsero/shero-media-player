@@ -1,5 +1,6 @@
 //! Oynatma listesi: ekle, sil, sırala, sıradaki/önceki parça ve tekrar modu.
 
+use i18n::trf;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{CoreError, Result};
@@ -215,7 +216,7 @@ impl Playlist {
 }
 
 fn index_error(index: usize, len: usize) -> CoreError {
-    CoreError::InvalidArgument(format!("playlist indeksi {index} geçersiz (öğe sayısı {len})"))
+    CoreError::InvalidArgument(trf!("playlist indeksi {index} geçersiz (öğe sayısı {len})", "invalid playlist index {index} (item count {len})"))
 }
 
 #[cfg(test)]

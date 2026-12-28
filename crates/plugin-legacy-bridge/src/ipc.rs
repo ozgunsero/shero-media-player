@@ -4,6 +4,7 @@
 //! Stdin/stdout üzerinden konuşulur (Windows'ta named pipe'a da taşınabilir).
 //! Her istek bir `id` taşıyabilir; yanıtlar istek sırasıyla gelir (senkron).
 
+use i18n::trf;
 use std::io::{Read, Write};
 use std::path::PathBuf;
 
@@ -69,7 +70,7 @@ pub fn write_frame<W: Write, T: Serialize>(writer: &mut W, msg: &T) -> Result<()
     let len = u32::try_from(body.len())
         .ok()
         .filter(|&l| l <= MAX_FRAME_BYTES)
-        .ok_or_else(|| BridgeError::Protocol(format!("çerçeve çok büyük: {} bayt", body.len())))?;
+        .ok_or_else(|| BridgeError::Protocol(trf!("çerçeve çok büyük: {} bayt", "frame too large: {} bytes", body.len())))?;
     writer.write_all(&len.to_le_bytes())?;
     writer.write_all(&body)?;
     writer.flush()?;
@@ -85,15 +86,15 @@ pub fn read_frame<R: Read, T: DeserializeOwned>(reader: &mut R) -> Result<Option
     }
     reader
         .read_exact(&mut len_buf[1..])
-        .map_err(|e| BridgeError::Protocol(format!("uzunluk başlığı kesik: {e}")))?;
+        .map_err(|e| BridgeError::Protocol(trf!("uzunluk başlığı kesik: {e}", "truncated length header: {e}")))?;
     let len = u32::from_le_bytes(len_buf);
     if len > MAX_FRAME_BYTES {
-        return Err(BridgeError::Protocol(format!("çerçeve boyutu sınırı aşıyor: {len}")));
+        return Err(BridgeError::Protocol(trf!("çerçeve boyutu sınırı aşıyor: {len}", "frame size over the limit: {len}")));
     }
     let mut body = vec![0u8; len as usize];
     reader
         .read_exact(&mut body)
-        .map_err(|e| BridgeError::Protocol(format!("çerçeve gövdesi kesik: {e}")))?;
+        .map_err(|e| BridgeError::Protocol(trf!("çerçeve gövdesi kesik: {e}", "truncated frame body: {e}")))?;
     Ok(Some(serde_json::from_slice(&body)?))
 }
 

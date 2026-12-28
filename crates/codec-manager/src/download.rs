@@ -6,6 +6,7 @@
 //!
 //! SHA-256 boş olan girdi hiçbir koşulda indirilmez.
 
+use i18n::tr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -66,7 +67,7 @@ pub fn sha256_file(path: &Path) -> std::io::Result<String> {
 pub fn verify_file_sha256(path: &Path, expected: &str) -> Result<()> {
     let expected = normalize_expected(expected).ok_or_else(|| CodecError::ChecksumMismatch {
         expected: expected.to_string(),
-        actual: "(geçersiz beklenen değer)".into(),
+        actual: tr("(geçersiz beklenen değer)", "(invalid expected value)").into(),
     })?;
     let actual = sha256_file(path)?;
     if actual == expected {
@@ -118,7 +119,7 @@ pub async fn download_verified(
     }
     let expected = normalize_expected(&entry.sha256).ok_or_else(|| CodecError::ChecksumMismatch {
         expected: entry.sha256.clone(),
-        actual: "(geçersiz beklenen değer)".into(),
+        actual: tr("(geçersiz beklenen değer)", "(invalid expected value)").into(),
     })?;
     let url = validate_download_url(&entry.download_url)?;
 

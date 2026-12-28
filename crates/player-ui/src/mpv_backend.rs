@@ -2,6 +2,7 @@
 //! libmpv özelliklerine uygulanması. Her yazmadan sonra değer geri okunur; libmpv
 //! kabul etmediyse hata döner (sessizce etkisiz kontrol bırakılmaz).
 
+use i18n::tr;
 use std::path::PathBuf;
 
 use player_core::eq::EqSettings;
@@ -108,7 +109,7 @@ pub fn nudge_subtitle_delay(player: &Player, delta_ms: i64) -> PlaybackResult<i6
 pub fn set_paused_verified(player: &Player, paused: bool) -> PlaybackResult {
     player.set_paused(paused).map_err(engine_err)?;
     let got = player.get_property("pause").unwrap_or_default();
-    expect_engine(got == if paused { "yes" } else { "no" }, "duraklatma libmpv'de doğrulanamadı")
+    expect_engine(got == if paused { "yes" } else { "no" }, tr("duraklatma libmpv'de doğrulanamadı", "libmpv did not confirm the pause change"))
 }
 
 impl PlaybackBackend for MpvBackend {
@@ -159,7 +160,7 @@ impl PlaybackBackend for MpvBackend {
             .unwrap_or(0);
         let path = dir.join(format!("shero-{secs}.{}", self.screenshot_format));
         self.player.screenshot(&path).map_err(engine_err)?;
-        expect_engine(path.exists(), "ekran görüntüsü dosyası oluşmadı")?;
+        expect_engine(path.exists(), tr("ekran görüntüsü dosyası oluşmadı", "the screenshot file was not created"))?;
         Ok(path.display().to_string())
     }
     fn frame_step(&mut self, forward: bool) -> PlaybackResult {

@@ -14,6 +14,7 @@
 //! * TODO(player-ui): egui içine gömme için OpenGL render API (`mpv_render_context_*`)
 //!   sarmalanmalı. Bu dosyada henüz yoktur.
 
+use i18n::tr;
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::path::{Path, PathBuf};
 
@@ -222,7 +223,7 @@ impl Player {
             return Err(CoreError::Mpv {
                 op: "mpv_create",
                 code: -1,
-                message: "mpv örneği oluşturulamadı".to_string(),
+                message: tr("mpv örneği oluşturulamadı", "could not create the mpv instance").to_string(),
             });
         }
         // Hata durumunda `player` düşer ve handle serbest bırakılır.
@@ -365,7 +366,7 @@ impl Player {
     /// Geçerli kareyi dosyaya kaydeder (biçim uzantıdan çıkarılır: png, jpg, webp).
     pub fn screenshot(&self, path: &Path) -> Result<()> {
         let text = path.to_str().ok_or_else(|| {
-            CoreError::InvalidArgument("ekran görüntüsü yolu UTF-8 olmalı".to_string())
+            CoreError::InvalidArgument(tr("ekran görüntüsü yolu UTF-8 olmalı", "the screenshot path must be UTF-8").to_string())
         })?;
         self.command(&["screenshot-to-file", text, "video"])
     }
@@ -464,7 +465,7 @@ impl Player {
         let message = unsafe {
             let ptr = (self.lib.error_string)(code);
             if ptr.is_null() {
-                "bilinmeyen libmpv hatası".to_string()
+                tr("bilinmeyen libmpv hatası", "unknown libmpv error").to_string()
             } else {
                 CStr::from_ptr(ptr).to_string_lossy().into_owned()
             }
@@ -485,7 +486,7 @@ impl Drop for Player {
 
 fn cstring(text: &str) -> Result<CString> {
     CString::new(text).map_err(|_| {
-        CoreError::InvalidArgument("libmpv metni NUL karakter içeremez".to_string())
+        CoreError::InvalidArgument(tr("libmpv metni NUL karakter içeremez", "libmpv text cannot contain NUL characters").to_string())
     })
 }
 

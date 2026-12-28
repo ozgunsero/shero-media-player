@@ -4,6 +4,7 @@
 //! Motor gerçek SDK'ya bağlı olduğu için yürütme `ScriptEngine` trait'i arkasında.
 //! Motor bulunamazsa `EngineNotFound` döner; uygulama çökmez.
 
+use i18n::{tr, trf};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
@@ -67,7 +68,7 @@ pub fn parse_clsid(input: &str) -> Result<String> {
             .zip(expected)
             .all(|(g, n)| g.len() == n && g.bytes().all(|b| b.is_ascii_hexdigit()));
     if !valid {
-        return Err(BridgeError::InvalidProfile(format!("geçersiz CLSID: {input}")));
+        return Err(BridgeError::InvalidProfile(trf!("geçersiz CLSID: {input}", "invalid CLSID: {input}")));
     }
     Ok(format!("{{{}}}", inner.to_ascii_uppercase()))
 }
@@ -107,11 +108,11 @@ impl ProfileStore {
     pub fn add_script(&mut self, profile: ScriptProfile) -> Result<()> {
         check_name(&profile.name)?;
         if self.scripts.iter().any(|p| p.name == profile.name) {
-            return Err(BridgeError::InvalidProfile(format!("ad zaten var: {}", profile.name)));
+            return Err(BridgeError::InvalidProfile(trf!("ad zaten var: {}", "name already exists: {}", profile.name)));
         }
         if ScriptKind::from_path(&profile.script_path) != Some(profile.kind) {
-            return Err(BridgeError::InvalidProfile(format!(
-                "uzantı {:?} türüyle eşleşmiyor ({})",
+            return Err(BridgeError::InvalidProfile(trf!(
+                "uzantı {:?} türüyle eşleşmiyor ({})", "extension {:?} does not match the type ({})",
                 profile.script_path,
                 profile.kind.extension()
             )));
@@ -130,7 +131,7 @@ impl ProfileStore {
         check_name(name)?;
         let clsid = parse_clsid(clsid)?;
         if self.directshow.iter().any(|p| p.name == name) {
-            return Err(BridgeError::InvalidProfile(format!("ad zaten var: {name}")));
+            return Err(BridgeError::InvalidProfile(trf!("ad zaten var: {name}", "name already exists: {name}")));
         }
         self.directshow.push(DirectShowProfile { name: name.to_string(), clsid });
         Ok(())
@@ -140,7 +141,7 @@ impl ProfileStore {
         for s in &self.scripts {
             check_name(&s.name)?;
             if ScriptKind::from_path(&s.script_path) != Some(s.kind) {
-                return Err(BridgeError::InvalidProfile(format!("betik uzantısı uyuşmuyor: {}", s.name)));
+                return Err(BridgeError::InvalidProfile(trf!("betik uzantısı uyuşmuyor: {}", "script extension mismatch: {}", s.name)));
             }
         }
         for d in &self.directshow {
@@ -153,7 +154,7 @@ impl ProfileStore {
 
 fn check_name(name: &str) -> Result<()> {
     if name.trim().is_empty() {
-        return Err(BridgeError::InvalidProfile("profil adı boş olamaz".into()));
+        return Err(BridgeError::InvalidProfile(tr("profil adı boş olamaz", "profile name cannot be empty").into()));
     }
     Ok(())
 }
@@ -225,8 +226,8 @@ impl ScriptEngine for ProbedEngine {
         EngineStatus::Found { location: self.location.clone() }
     }
     fn start(&self, _profile: &ScriptProfile) -> Result<()> {
-        Err(BridgeError::Unsupported(format!(
-            "{:?} betik köprüsü henüz bağlanmadı (motor bulundu: {})",
+        Err(BridgeError::Unsupported(trf!(
+            "{:?} betik köprüsü henüz bağlanmadı (motor bulundu: {})", "{:?} script bridge is not connected yet (engine found: {})",
             self.kind,
             self.location.display()
         )))

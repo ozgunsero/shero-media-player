@@ -1,5 +1,6 @@
 //! Ana uygulama durumu ve pencere düzeni.
 
+use i18n::{tr, trf};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -268,7 +269,7 @@ impl ShApp {
                 } else if idle && since.elapsed().as_secs() >= 2 {
                     self.opening = None;
                     self.player.loaded = false;
-                    self.set_status(format!("Açılamadı: {source}"), true);
+                    self.set_status(trf!("Açılamadı: {source}", "Could not open: {source}"), true);
                 }
                 return;
             }
@@ -292,7 +293,7 @@ impl ShApp {
                 if self.player.duration > 0.0 {
                     // Henüz sarılamıyorsa sonraki karede yeniden denenir.
                     if player.seek_absolute(target).is_ok() {
-                        self.set_status(format!("Kalınan yerden devam: {}", playback::format_time(target)), false);
+                        self.set_status(trf!("Kalınan yerden devam: {}", "Resuming at {}", playback::format_time(target)), false);
                         self.pending_seek = None;
                     }
                 }
@@ -459,8 +460,8 @@ impl ShApp {
 
     pub(crate) fn pick_files(&mut self) {
         let picked = rfd::FileDialog::new()
-            .set_title("Medya dosyası seç")
-            .add_filter("Medya", MEDIA_EXTENSIONS)
+            .set_title(tr("Medya dosyası seç", "Choose media files"))
+            .add_filter(tr("Medya", "Media"), MEDIA_EXTENSIONS)
             .pick_files();
         if let Some(paths) = picked {
             let mut paths = paths.iter().map(|p| p.to_string_lossy().into_owned());
@@ -474,9 +475,9 @@ impl ShApp {
     }
 
     pub(crate) fn pick_folder(&mut self) {
-        if let Some(dir) = rfd::FileDialog::new().set_title("Klasör seç").pick_folder() {
+        if let Some(dir) = rfd::FileDialog::new().set_title(tr("Klasör seç", "Choose a folder")).pick_folder() {
             let added = self.playlist.add_paths(std::slice::from_ref(&dir));
-            self.set_status(format!("{added} medya dosyası eklendi: {}", dir.display()), false);
+            self.set_status(trf!("{added} medya dosyası eklendi: {}", "{added} media files added: {}", dir.display()), false);
             if !self.player.loaded && self.playlist.current_index().is_none() && added > 0 {
                 self.playlist.select(0);
                 self.play_current();
@@ -493,7 +494,7 @@ impl ShApp {
         if let (true, Some(player), [path]) = (self.player.loaded, self.player_ref.clone(), dropped.as_slice()) {
             if player_core::is_subtitle_path(path) {
                 match crate::subtitles::add_selected(&player, path, &self.config, &self.subtitle_cache) {
-                    Ok(()) => self.set_status("Altyazı eklendi", false),
+                    Ok(()) => self.set_status(tr("Altyazı eklendi", "Subtitle added"), false),
                     Err(e) => self.set_status(e.to_string(), true),
                 }
                 return;
@@ -502,12 +503,12 @@ impl ShApp {
         let first_new = self.playlist.items().len();
         let added = self.playlist.add_paths(&dropped);
         if added == 0 {
-            self.set_status("Bırakılan öğelerde medya dosyası bulunamadı", true);
+            self.set_status(tr("Bırakılan öğelerde medya dosyası bulunamadı", "No media files found in the dropped items"), true);
         } else if !self.player.loaded {
             self.playlist.select(first_new);
             self.play_current();
         } else {
-            self.set_status(format!("{added} öğe oynatma listesine eklendi"), false);
+            self.set_status(trf!("{added} öğe oynatma listesine eklendi", "{added} items added to the playlist"), false);
         }
     }
 
@@ -664,27 +665,27 @@ impl ShApp {
             "seek_forward_long" => self.seek_relative(30.0),
             "volume_up" => {
                 self.set_volume(self.player.volume as i32 + 5);
-                self.set_status(format!("Ses: %{}", self.player.volume), false);
+                self.set_status(trf!("Ses: %{}", "Volume: {}%", self.player.volume), false);
             }
             "volume_down" => {
                 self.set_volume(self.player.volume as i32 - 5);
-                self.set_status(format!("Ses: %{}", self.player.volume), false);
+                self.set_status(trf!("Ses: %{}", "Volume: {}%", self.player.volume), false);
             }
             "mute" => {
                 self.set_muted(!self.player.muted);
-                self.set_status(if self.player.muted { "Sessiz" } else { "Ses açık" }, false);
+                self.set_status(if self.player.muted { tr("Sessiz", "Muted") } else { tr("Ses açık", "Sound on") }, false);
             }
             "speed_up" => {
                 self.set_speed(playback::step_speed(self.player.speed, true));
-                self.set_status(format!("Hız: {}x", self.player.speed), false);
+                self.set_status(trf!("Hız: {}x", "Speed: {}x", self.player.speed), false);
             }
             "speed_down" => {
                 self.set_speed(playback::step_speed(self.player.speed, false));
-                self.set_status(format!("Hız: {}x", self.player.speed), false);
+                self.set_status(trf!("Hız: {}x", "Speed: {}x", self.player.speed), false);
             }
             "speed_reset" => {
                 self.set_speed(1.0);
-                self.set_status(format!("Hız: {}x", self.player.speed), false);
+                self.set_status(trf!("Hız: {}x", "Speed: {}x", self.player.speed), false);
             }
             "frame_step" => {
                 engine!(self, self.backend.frame_step(true));
@@ -696,16 +697,16 @@ impl ShApp {
                 if let Some(state) = engine!(self, self.backend.toggle_ab_loop()) {
                     self.player.ab_loop = state;
                     let text = match state {
-                        AbLoopState::Off => "A-B döngüsü kapalı",
-                        AbLoopState::SetA => "A noktası kondu",
-                        AbLoopState::Active => "A-B döngüsü açık",
+                        AbLoopState::Off => tr("A-B döngüsü kapalı", "A-B loop off"),
+                        AbLoopState::SetA => tr("A noktası kondu", "Point A set"),
+                        AbLoopState::Active => tr("A-B döngüsü açık", "A-B loop on"),
                     };
                     self.set_status(text, false);
                 }
             }
             "screenshot" => {
                 if let Some(path) = engine!(self, self.backend.screenshot()) {
-                    self.set_status(format!("Ekran görüntüsü kaydedildi: {path}"), false);
+                    self.set_status(trf!("Ekran görüntüsü kaydedildi: {path}", "Screenshot saved: {path}"), false);
                 }
             }
             "fullscreen" => self.toggle_fullscreen(ctx),
@@ -730,7 +731,7 @@ impl ShApp {
         if self.config != self.saved {
             match config::save_to(&self.config_path, &self.config) {
                 Ok(()) => self.saved = self.config.clone(),
-                Err(e) => self.set_status(format!("Ayarlar kaydedilemedi: {e}"), true),
+                Err(e) => self.set_status(trf!("Ayarlar kaydedilemedi: {e}", "Could not save settings: {e}"), true),
             }
         }
     }
@@ -748,13 +749,13 @@ impl ShApp {
             return;
         };
         let Some(path) = rfd::FileDialog::new()
-            .add_filter("Altyazı", player_core::subtitle::SUBTITLE_EXTENSIONS.as_slice())
+            .add_filter(tr("Altyazı", "Subtitles"), player_core::subtitle::SUBTITLE_EXTENSIONS.as_slice())
             .pick_file()
         else {
             return;
         };
         match crate::subtitles::add_selected(&player, &path, &self.config, &self.subtitle_cache) {
-            Ok(()) => self.set_status(format!("Altyazı eklendi: {}", path.display()), false),
+            Ok(()) => self.set_status(trf!("Altyazı eklendi: {}", "Subtitle added: {}", path.display()), false),
             Err(e) => self.set_status(e.to_string(), true),
         }
     }
@@ -857,13 +858,13 @@ impl ShApp {
     fn playlist_panel(&mut self, ui: &mut egui::Ui, tokens: &ThemeTokens) {
         ui.add_space(4.0);
         ui.horizontal(|ui| {
-            ui.label(RichText::new("Oynatma listesi").strong().color(tokens.text_primary));
+            ui.label(RichText::new(tr("Oynatma listesi", "Playlist")).strong().color(tokens.text_primary));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.small_button("Temizle").clicked() {
+                if ui.small_button(tr("Temizle", "Clear")).clicked() {
                     self.stop();
                     self.playlist.clear();
                 }
-                if ui.small_button("Ekle…").clicked() {
+                if ui.small_button(tr("Ekle…", "Add…")).clicked() {
                     self.pick_files();
                 }
             });
@@ -871,7 +872,7 @@ impl ShApp {
         ui.separator();
         if self.playlist.items().is_empty() {
             ui.add_space(8.0);
-            ui.label(RichText::new("Liste boş. Dosya sürükleyip bırakın.").color(tokens.text_secondary));
+            ui.label(RichText::new(tr("Liste boş. Dosya sürükleyip bırakın.", "The list is empty. Drag and drop files here.")).color(tokens.text_secondary));
             return;
         }
         let current = self.playlist.current_index();
@@ -882,7 +883,7 @@ impl ShApp {
                 ui.horizontal(|ui| {
                     // Sağdan sola: önce × (yer ayrılır), kalan genişlik başlığa verilir ve kısaltılır.
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.small_button("×").on_hover_text("Listeden kaldır").clicked() {
+                        if ui.small_button("×").on_hover_text(tr("Listeden kaldır", "Remove from list")).clicked() {
                             remove = Some(i);
                         }
                         let label = format!("{}. {}", i + 1, item.title);
@@ -902,15 +903,15 @@ impl ShApp {
                         }
                         let source = item.source.clone();
                         resp.context_menu(|ui| {
-                            if ui.button("Oynat").clicked() {
+                            if ui.button(tr("Oynat", "Play")).clicked() {
                                 select = Some(i);
                                 ui.close();
                             }
-                            if ui.button("Listeden kaldır").clicked() {
+                            if ui.button(tr("Listeden kaldır", "Remove from list")).clicked() {
                                 remove = Some(i);
                                 ui.close();
                             }
-                            if ui.add_enabled(!player_core::is_url(&source), egui::Button::new("Klasörde göster")).clicked() {
+                            if ui.add_enabled(!player_core::is_url(&source), egui::Button::new(tr("Klasörde göster", "Show in folder"))).clicked() {
                                 if let Some(dir) = std::path::Path::new(&source).parent() {
                                     if let Err(e) = crate::about::open_folder(dir) {
                                         tracing::warn!("klasör açılamadı: {e}");
@@ -966,7 +967,7 @@ impl ShApp {
                 let dark = tokens.video_letterbox.intensity() < 0.5;
                 let color = ThemeTokens::for_theme(if dark { theme::ResolvedTheme::Dark } else { theme::ResolvedTheme::Light }, Default::default()).text_secondary;
                 ui.label(RichText::new(APP_TITLE).size(26.0).color(color));
-                ui.label(RichText::new("Dosya veya klasörü buraya sürükleyin; sağ tıklayarak menüyü açın.").color(color));
+                ui.label(RichText::new(tr("Dosya veya klasörü buraya sürükleyin; sağ tıklayarak menüyü açın.", "Drag a file or folder here, or right-click for the menu.")).color(color));
             });
         });
     }
@@ -1024,18 +1025,18 @@ impl ShApp {
 
         // Satır 2: oynatma düğmeleri, süre, ses, hız, ekran görüntüsü, tam ekran.
         ui.horizontal(|ui| {
-            if icon_button(ui, Icon::Prev, "Önceki (PageUp)", has_playlist, tokens).clicked() && self.playlist.previous().is_some() {
+            if icon_button(ui, Icon::Prev, tr("Önceki (PageUp)", "Previous (PageUp)"), has_playlist, tokens).clicked() && self.playlist.previous().is_some() {
                 self.play_current();
             }
             let play_icon = if self.player.paused { Icon::Play } else { Icon::Pause };
-            let play_tip = if self.player.paused { "Oynat (Space)" } else { "Duraklat (Space)" };
+            let play_tip = if self.player.paused { tr("Oynat (Space)", "Play (Space)") } else { tr("Duraklat (Space)", "Pause (Space)") };
             if icon_button(ui, play_icon, play_tip, loaded, tokens).clicked() {
                 self.toggle_pause();
             }
-            if icon_button(ui, Icon::Stop, "Durdur (S)", loaded, tokens).clicked() {
+            if icon_button(ui, Icon::Stop, tr("Durdur (S)", "Stop (S)"), loaded, tokens).clicked() {
                 self.stop();
             }
-            if icon_button(ui, Icon::Next, "Sonraki (PageDown)", has_playlist, tokens).clicked() && self.playlist.next().is_some() {
+            if icon_button(ui, Icon::Next, tr("Sonraki (PageDown)", "Next (PageDown)"), has_playlist, tokens).clicked() && self.playlist.next().is_some() {
                 self.play_current();
             }
             ui.add_space(6.0);
@@ -1054,12 +1055,12 @@ impl ShApp {
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let fs_icon = if self.player.fullscreen { Icon::ExitFullscreen } else { Icon::Fullscreen };
-                let fs_tip = if self.player.fullscreen { "Tam ekrandan çık (F)" } else { "Tam ekran (F)" };
+                let fs_tip = if self.player.fullscreen { tr("Tam ekrandan çık (F)", "Exit full screen (F)") } else { tr("Tam ekran (F)", "Full screen (F)") };
                 if icon_button(ui, fs_icon, fs_tip, true, tokens).clicked() {
                     let ctx = ui.ctx().clone();
                     self.toggle_fullscreen(&ctx);
                 }
-                if icon_button(ui, Icon::Screenshot, "Ekran görüntüsü (Ctrl+S)", loaded, tokens).clicked() {
+                if icon_button(ui, Icon::Screenshot, tr("Ekran görüntüsü (Ctrl+S)", "Screenshot (Ctrl+S)"), loaded, tokens).clicked() {
                     let ctx = ui.ctx().clone();
                     self.run_action(&ctx, "screenshot");
                 }
@@ -1073,7 +1074,7 @@ impl ShApp {
                     self.set_volume(vol);
                 }
                 let mute_icon = if self.player.muted { Icon::VolumeOff } else { Icon::VolumeOn };
-                if icon_button(ui, mute_icon, "Sessiz (M)", true, tokens).clicked() {
+                if icon_button(ui, mute_icon, tr("Sessiz (M)", "Mute (M)"), true, tokens).clicked() {
                     self.set_muted(!self.player.muted);
                 }
 
@@ -1089,7 +1090,7 @@ impl ShApp {
                             }
                         }
                     });
-                ui.label(RichText::new("Hız").color(tokens.text_secondary));
+                ui.label(RichText::new(tr("Hız", "Speed")).color(tokens.text_secondary));
             });
         });
         ui.add_space(4.0);
@@ -1123,19 +1124,19 @@ impl ShApp {
         };
         let mut keep_open = true;
         let mut submit = false;
-        egui::Window::new("URL aç")
+        egui::Window::new(tr("URL aç", "Open URL")).id(egui::Id::unique("url_window"))
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
             .show(ctx, |ui| {
-                ui.label("Akış veya dosya adresi (http, https, rtsp, …):");
+                ui.label(tr("Akış veya dosya adresi (http, https, rtsp, …):", "Stream or file address (http, https, rtsp, …):"));
                 let resp = ui.add(egui::TextEdit::singleline(&mut text).desired_width(420.0));
                 let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
                 ui.horizontal(|ui| {
-                    if ui.button("Aç").clicked() || enter {
+                    if ui.button(tr("Aç", "Open")).clicked() || enter {
                         submit = true;
                     }
-                    if ui.button("İptal").clicked() {
+                    if ui.button(tr("İptal", "Cancel")).clicked() {
                         keep_open = false;
                     }
                 });
@@ -1145,7 +1146,7 @@ impl ShApp {
             if crate::playlist::looks_like_url(&trimmed) {
                 self.open_source(&trimmed);
             } else {
-                self.set_status("Geçerli bir adres girin (ör. https://…)", true);
+                self.set_status(tr("Geçerli bir adres girin (ör. https://…)", "Enter a valid address (e.g. https://…)"), true);
             }
             keep_open = false;
         }
@@ -1157,18 +1158,18 @@ impl ShApp {
     fn about_window(&mut self, ctx: &egui::Context, tokens: &ThemeTokens) {
         let mut open = self.about_open;
         let hwdec = self.config.playback.hwdec.clone();
-        egui::Window::new("Hakkında").open(&mut open).default_width(460.0).show(ctx, |ui| {
+        egui::Window::new(tr("Hakkında", "About")).id(egui::Id::unique("about_window")).open(&mut open).default_width(460.0).show(ctx, |ui| {
             ui.vertical_centered(|ui| {
                 if let Some(id) = self.ensure_logo(ui.ctx()) {
                     ui.image(egui::load::SizedTexture::new(id, [112.0, 112.0]));
                 }
                 ui.label(RichText::new(about::APP_NAME).size(24.0).strong().color(tokens.accent));
-                ui.label(RichText::new(format!("Sürüm {}", about::APP_VERSION)).color(tokens.text_primary));
-                ui.label(RichText::new(format!("Derleme: {}", about::build_date())).color(tokens.text_secondary));
+                ui.label(RichText::new(trf!("Sürüm {}", "Version {}", about::APP_VERSION)).color(tokens.text_primary));
+                ui.label(RichText::new(trf!("Derleme: {}", "Built: {}", about::build_date())).color(tokens.text_secondary));
                 ui.label(RichText::new(format!("Platform: {}", about::platform_string())).color(tokens.text_secondary));
             });
             ui.separator();
-            ui.label(RichText::new("Motor ve bileşenler").strong().color(tokens.text_primary));
+            ui.label(RichText::new(tr("Motor ve bileşenler", "Engine and components")).strong().color(tokens.text_primary));
             egui::Grid::new("about_engines").striped(true).show(ui, |ui| {
                 for (name, version, license) in about::components(self.player_ref.as_deref()) {
                     ui.label(name);
@@ -1178,29 +1179,29 @@ impl ShApp {
                 }
             });
             ui.separator();
-            ui.label(format!("Lisans: {}", about::LICENSE));
-            ui.label(RichText::new("Geliştirici: Shero Media Player katkıda bulunanları").color(tokens.text_secondary));
-            ui.collapsing("Üçüncü taraf lisansları", |ui| {
+            ui.label(trf!("Lisans: {}", "License: {}", about::LICENSE));
+            ui.label(RichText::new(tr("Geliştirici: Shero Media Player katkıda bulunanları", "Developer: Shero Media Player contributors")).color(tokens.text_secondary));
+            ui.collapsing(tr("Üçüncü taraf lisansları", "Third-party licenses"), |ui| {
                 egui::ScrollArea::vertical().max_height(180.0).show(ui, |ui| {
                     ui.label(RichText::new(about::THIRD_PARTY).small().monospace());
                 });
             });
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                if ui.button("Yapılandırma klasörünü aç").clicked() {
+                if ui.button(tr("Yapılandırma klasörünü aç", "Open settings folder")).clicked() {
                     let dir = self.data_dir();
                     if let Err(e) = about::open_folder(&dir) {
                         self.set_status(e, true);
                     }
                 }
-                if ui.button("Log klasörünü aç").clicked() {
+                if ui.button(tr("Log klasörünü aç", "Open log folder")).clicked() {
                     if let Err(e) = about::open_folder(&self.data_dir().join("logs")) {
                         self.set_status(e, true);
                     }
                 }
-                if ui.button("Sistem Bilgisini Kopyala").clicked() {
+                if ui.button(tr("Sistem Bilgisini Kopyala", "Copy system information")).clicked() {
                     ui.ctx().copy_text(about::system_info_text(self.player_ref.as_deref(), &hwdec));
-                    self.set_status("Sistem bilgisi panoya kopyalandı", false);
+                    self.set_status(tr("Sistem bilgisi panoya kopyalandı", "System information copied to the clipboard"), false);
                 }
             });
         });
@@ -1213,7 +1214,7 @@ impl ShApp {
             let tokens = *tokens;
             ctx.show_viewport_immediate(
                 ViewportId::from_hash_of("shero_plugins_window"),
-                with_optional_icon(ViewportBuilder::default().with_title("Eklentiler — Shero Media Player").with_inner_size([720.0, 480.0]), self.app_icon.clone()),
+                with_optional_icon(ViewportBuilder::default().with_title(tr("Eklentiler — Shero Media Player", "Plugins — Shero Media Player")).with_inner_size([720.0, 480.0]), self.app_icon.clone()),
                 |ui, _class| {
                     if ui.ctx().input(|i| i.viewport().close_requested()) {
                         open = false;
@@ -1228,7 +1229,7 @@ impl ShApp {
             let tokens = *tokens;
             ctx.show_viewport_immediate(
                 ViewportId::from_hash_of("shero_codecs_window"),
-                with_optional_icon(ViewportBuilder::default().with_title("Codec Yöneticisi — Shero Media Player").with_inner_size([760.0, 520.0]), self.app_icon.clone()),
+                with_optional_icon(ViewportBuilder::default().with_title(tr("Codec Yöneticisi — Shero Media Player", "Codec Manager — Shero Media Player")).with_inner_size([760.0, 520.0]), self.app_icon.clone()),
                 |ui, _class| {
                     if ui.ctx().input(|i| i.viewport().close_requested()) {
                         open = false;
@@ -1247,9 +1248,9 @@ pub(crate) fn track_label(t: &player_core::TrackInfo) -> String {
     if let Some(lang) = &t.lang {
         parts.push(lang.clone());
     }
-    parts.push(t.title.clone().unwrap_or_else(|| "Parça".into()));
+    parts.push(t.title.clone().unwrap_or_else(|| tr("Parça", "Track").into()));
     if t.external {
-        parts.push("(harici)".into());
+        parts.push(tr("(harici)", "(external)").into());
     }
     parts.join(" ")
 }
@@ -1267,6 +1268,7 @@ impl eframe::App for ShApp {
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        i18n::set(self.config.general.language);
 
         let look = &self.config.appearance;
         let accent = crate::settings::parse_hex_color(&look.accent).map(|[r, g, b]| egui::Color32::from_rgb(r, g, b));

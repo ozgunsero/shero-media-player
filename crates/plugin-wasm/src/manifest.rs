@@ -1,5 +1,6 @@
 //! `plugin.toml` manifest'inin ayrıştırılması ve doğrulanması.
 
+use i18n::trf;
 use std::path::{Component, Path};
 
 use serde::Deserialize;
@@ -25,17 +26,17 @@ pub struct PluginManifest {
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum ManifestError {
-    #[error("TOML ayrıştırma hatası: {0}")]
+    #[error("{}", trf!("TOML ayrıştırma hatası: {}", "TOML parse error: {}", .0))]
     Parse(String),
-    #[error("zorunlu alan boş: {0}")]
+    #[error("{}", trf!("zorunlu alan boş: {}", "required field is empty: {}", .0))]
     EmptyField(&'static str),
-    #[error("geçersiz id '{0}': 1-64 karakter, yalnızca a-z, 0-9, '-' ve '_', ilk karakter harf/rakam")]
+    #[error("{}", trf!("geçersiz id '{}': 1-64 karakter, yalnızca a-z, 0-9, '-' ve '_', ilk karakter harf/rakam", "invalid id '{}': 1-64 characters, only a-z, 0-9, '-' and '_', starting with a letter or digit", .0))]
     InvalidId(String),
-    #[error("geçersiz sürüm '{0}': MAJOR.MINOR.PATCH bekleniyor")]
+    #[error("{}", trf!("geçersiz sürüm '{}': MAJOR.MINOR.PATCH bekleniyor", "invalid version '{}': expected MAJOR.MINOR.PATCH", .0))]
     InvalidVersion(String),
-    #[error("geçersiz giriş dosyası '{0}': eklenti dizini içinde göreli bir .wasm yolu olmalı")]
+    #[error("{}", trf!("geçersiz giriş dosyası '{}': eklenti dizini içinde göreli bir .wasm yolu olmalı", "invalid entry file '{}': it must be a relative .wasm path inside the plugin folder", .0))]
     InvalidEntry(String),
-    #[error("bilinmeyen izin '{0}'")]
+    #[error("{}", trf!("bilinmeyen izin '{}'", "unknown permission '{}'", .0))]
     UnknownPermission(String),
 }
 

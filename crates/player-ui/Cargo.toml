@@ -11,6 +11,7 @@ name = "shero-media-player"
 path = "src/main.rs"
 
 [dependencies]
+i18n = { path = "../i18n" }
 player-core = { path = "../player-core" }
 codec-manager = { path = "../codec-manager" }
 plugin-wasm = { path = "../plugin-wasm" }

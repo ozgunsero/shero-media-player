@@ -6,6 +6,7 @@
 //! Her boyamada render çağrılır (egui framebuffer'ı temizlediği için); GL durumu
 //! (framebuffer, viewport, scissor, texture bağlaması) çağrı öncesi/sonrası geri yüklenir.
 
+use i18n::tr;
 use std::ffi::{c_void, CStr};
 use std::num::NonZeroU32;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -76,7 +77,7 @@ pub fn init(cc: &eframe::CreationContext<'_>, ui_cfg: &UiConfig) -> Result<Engin
     let get_proc = cc
         .get_proc_address
         .clone()
-        .ok_or_else(|| "OpenGL fonksiyon adresi alınamadı (glow render backend gerekli)".to_string())?;
+        .ok_or_else(|| tr("OpenGL fonksiyon adresi alınamadı (glow render backend gerekli)", "could not get the OpenGL function address (the glow renderer is required)").to_string())?;
     // SAFETY: CreationContext çağrıldığında GL bağlamı güncel; proc adresleri bu bağlama ait.
     let mut ctx = unsafe {
         RenderContext::new(player.clone(), move |name: &CStr| get_proc(name) as *mut c_void)

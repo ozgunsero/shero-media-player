@@ -4,6 +4,7 @@
 //! `scan`, `load_manifest`, `set_selected`, `install_selected` gibi çağrıları yönlendirir.
 //! Egui/görsel bağımlılığı burada yoktur.
 
+use i18n::{tr, trf};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -149,12 +150,12 @@ impl CodecManagerState {
         }
         let Some(entry) = self.manifest.as_ref().and_then(|m| m.find(id)).cloned() else {
             return InstallOutcome::Skipped {
-                reason: format!("'{id}' manifestte bulunamadı"),
+                reason: trf!("'{id}' manifestte bulunamadı", "'{id}' was not found in the manifest"),
             };
         };
         if !entry.is_downloadable() {
             return InstallOutcome::Skipped {
-                reason: "SHA-256 tanımlı değil; doğrulanamayan indirme reddedildi".into(),
+                reason: tr("SHA-256 tanımlı değil; doğrulanamayan indirme reddedildi", "no SHA-256 defined; unverifiable download rejected").into(),
             };
         }
         let client = match client {
@@ -186,7 +187,7 @@ impl CodecManagerState {
                 tracing::error!(id = %install_id, error = %e, "kurulum görevi çöktü");
                 InstallOutcome::Failed {
                     exit_code: None,
-                    message: format!("kurulum görevi çöktü: {e}"),
+                    message: trf!("kurulum görevi çöktü: {e}", "the installation task crashed: {e}"),
                 }
             }
         }

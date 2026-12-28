@@ -73,7 +73,8 @@ fn full_playback_path_against_real_libmpv() {
     mpv_backend::set_paused_verified(&player, false).expect("resume doğrulanmalı");
 
     // Sarma: mutlak konum.
-    player.seek_absolute(3.0).expect("seek");
+    // Süre, dosya sarılabilir olmadan önce bilinebilir; motor kabul edene kadar beklenir.
+    assert!(wait_until(|| player.seek_absolute(3.0).is_ok(), 8), "sarma kabul edilmedi");
     assert!(wait_until(|| (player.snapshot().position_secs - 3.0).abs() < 0.6, 8), "sarma konumu tutmadı");
 
     // EQ: açık -> equalizer + gece modu sıkıştırıcısı; kapalı -> af boşalır.

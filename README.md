@@ -27,6 +27,8 @@ DLL bulunamazsa uygulama yine açılır ve nedenini ekranda gösterir. Yüklenen
 - **Ses:** 10 bant ekolayzır, hazır ve kişisel presetler, gece modu, ses seviyesi dengeleme, çıkış cihazı, senkron ayarı.
 - **Altyazı:** srt, ass, ssa, vtt, sub; aynı klasördeki dosyaları kendiliğinden bulma; iki altyazıyı birlikte gösterme;
   canlı gecikme ayarı; UTF-8 olmayan dosyalar için seçilebilir kodlama.
+- **Dil:** Türkçe ve İngilizce; Ayarlar > Genel ya da sağ tuş > Görünüm altındaki "Dil / Language" ile yeniden başlatmadan değişir.
+  İlk açılışta Windows bölge ayarına göre seçilir.
 - **Arayüz:** dallı sağ tuş menüsü, açık/koyu/sistem teması, vurgu rengi, arayüz ölçeği, aranabilir ayarlar,
   çakışmaları gösteren kısayol düzenleyici, ayarları dosyaya aktarma ve geri alma.
 - **Eklentiler:** wasmtime ile yalıtılmış WebAssembly eklentileri. Örnek: `hello-osd` (pakette `examples`, depoda `plugins` klasöründe), şablon: `plugins/_template`.
@@ -40,7 +42,7 @@ Ayarlar, kalınan yerler, presetler ve `logs\shero.log` dosyası `%APPDATA%\Sher
 - **Codec yöneticisi:** sistem taraması çalışır, ancak `codecs_manifest.json` yalnızca örnek adresler içerir; bu hâliyle
   codec kurmaz. Oynatma için ayrıca codec gerekmez, FFmpeg libmpv'nin içindedir.
 - **Eski eklentiler (Winamp, VapourSynth, AviSynth, DirectShow):** yalnızca taranır ve uyumluluk raporu verilir, çalıştırılmaz.
-- Arayüz yalnızca Türkçedir. Güncelleme denetimi yoktur.
+- Güncelleme denetimi yoktur.
 - Yalnızca Windows 11 x64 üzerinde denendi.
 
 ## Kaynaktan derleme
@@ -85,6 +87,7 @@ Bağımlılık değişince lisans listesini yenileyin: `python tools/third_party
 
 | Paket | Görevi |
 |---|---|
+| `i18n` | arayüz dili; metinler kodda iki dilde yan yana yazılır |
 | `player-core` | libmpv bağlantısı ve çizim, ekolayzır, altyazı, liste, kalınan yer |
 | `player-ui` | egui arayüzü, menüler (`menu.rs`), ayarlar, uygulama |
 | `plugin-wasm` | WebAssembly eklenti motoru |

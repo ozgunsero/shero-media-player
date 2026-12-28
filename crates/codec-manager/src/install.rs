@@ -5,6 +5,7 @@
 //!   bilgisi verilir.
 //! - Argümanlar shell'e verilmez; `std::process::Command` ile her biri ayrı argüman olarak geçer.
 
+use i18n::{tr, trf};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -100,11 +101,11 @@ pub fn interpret(kind: InstallerKind, raw: &RawRun, elevated: Option<bool>) -> I
             if elevated == Some(true) {
                 InstallOutcome::Failed {
                     exit_code: Some(*code),
-                    message: "Yönetici yetkisiyle bile erişim reddedildi; kurulum programı beklenmeyen bir kısıt koydu.".into(),
+                    message: tr("Yönetici yetkisiyle bile erişim reddedildi; kurulum programı beklenmeyen bir kısıt koydu.", "Access was denied even with administrator rights; the installer hit an unexpected restriction.").into(),
                 }
             } else {
                 InstallOutcome::NeedsElevation {
-                    message: "Kurulum yönetici yetkisi gerektiriyor. Shero Media Player'ı yönetici olarak yeniden başlatıp tekrar deneyin.".into(),
+                    message: tr("Kurulum yönetici yetkisi gerektiriyor. Shero Media Player'ı yönetici olarak yeniden başlatıp tekrar deneyin.", "The installer needs administrator rights. Restart Shero Media Player as administrator and try again.").into(),
                 }
             }
         }
@@ -114,15 +115,15 @@ pub fn interpret(kind: InstallerKind, raw: &RawRun, elevated: Option<bool>) -> I
         },
         RawRun::Exited(None) => InstallOutcome::Failed {
             exit_code: None,
-            message: "Kurulum programı çıkış kodu vermeden sonlandı.".into(),
+            message: tr("Kurulum programı çıkış kodu vermeden sonlandı.", "The installer ended without an exit code.").into(),
         },
         RawRun::SpawnFailed { raw_os_error: Some(1223), .. } => InstallOutcome::ElevationDeclined,
         RawRun::SpawnFailed { raw_os_error: Some(740), .. } => InstallOutcome::NeedsElevation {
-            message: "Kurulum yönetici yetkisi gerektiriyor. Shero Media Player'ı yönetici olarak yeniden başlatıp tekrar deneyin.".into(),
+            message: tr("Kurulum yönetici yetkisi gerektiriyor. Shero Media Player'ı yönetici olarak yeniden başlatıp tekrar deneyin.", "The installer needs administrator rights. Restart Shero Media Player as administrator and try again.").into(),
         },
         RawRun::SpawnFailed { message, .. } => InstallOutcome::Failed {
             exit_code: None,
-            message: format!("Kurulum başlatılamadı: {message}"),
+            message: trf!("Kurulum başlatılamadı: {message}", "Could not start the installer: {message}"),
         },
     }
 }
@@ -130,15 +131,15 @@ pub fn interpret(kind: InstallerKind, raw: &RawRun, elevated: Option<bool>) -> I
 /// Bilinen çıkış kodlarını Türkçe açıklamaya çevirir.
 pub fn describe_exit_code(kind: InstallerKind, code: i32) -> String {
     let known = match (kind, code) {
-        (InstallerKind::Msi, 1602) => Some("Kurulum kullanıcı tarafından iptal edildi."),
-        (InstallerKind::Msi, 1603) => Some("Ciddi kurulum hatası (MSI 1603)."),
-        (InstallerKind::Msi, 1618) => Some("Başka bir Windows Installer kurulumu çalışıyor; bitmesini bekleyip tekrar deneyin."),
-        (InstallerKind::Msi, 1639) => Some("Kurulum komut satırı argümanları geçersiz."),
+        (InstallerKind::Msi, 1602) => Some(tr("Kurulum kullanıcı tarafından iptal edildi.", "The installation was cancelled by the user.")),
+        (InstallerKind::Msi, 1603) => Some(tr("Ciddi kurulum hatası (MSI 1603).", "Fatal installation error (MSI 1603).")),
+        (InstallerKind::Msi, 1618) => Some(tr("Başka bir Windows Installer kurulumu çalışıyor; bitmesini bekleyip tekrar deneyin.", "Another Windows Installer setup is running; wait for it to finish and try again.")),
+        (InstallerKind::Msi, 1639) => Some(tr("Kurulum komut satırı argümanları geçersiz.", "The installer command-line arguments are invalid.")),
         _ => None,
     };
     match known {
-        Some(text) => format!("{text} (çıkış kodu {code})"),
-        None => format!("Kurulum beklenmeyen çıkış kodu {code} ile bitti."),
+        Some(text) => trf!("{text} (çıkış kodu {code})", "{text} (exit code {code})"),
+        None => trf!("Kurulum beklenmeyen çıkış kodu {code} ile bitti.", "The installer ended with unexpected exit code {code}."),
     }
 }
 

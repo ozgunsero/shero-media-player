@@ -1,6 +1,7 @@
 //! Ana süreç tarafı: bridge-host sürecini başlatır, istek/yanıt yapar.
 //! DLL'in mimarisine göre doğru host seçilir; yoksa açık hata döner.
 
+use i18n::{tr, trf};
 use std::io::{BufReader, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
@@ -77,8 +78,8 @@ impl BridgeProcess {
             command.creation_flags(CREATE_NO_WINDOW);
         }
         let mut child = command.spawn()?;
-        let stdin = child.stdin.take().ok_or_else(|| BridgeError::Protocol("stdin yok".into()))?;
-        let stdout = child.stdout.take().ok_or_else(|| BridgeError::Protocol("stdout yok".into()))?;
+        let stdin = child.stdin.take().ok_or_else(|| BridgeError::Protocol(tr("stdin yok", "no stdin").into()))?;
+        let stdout = child.stdout.take().ok_or_else(|| BridgeError::Protocol(tr("stdout yok", "no stdout").into()))?;
         let mut proc = Self {
             child,
             stdin: BufWriter::new(stdin),
@@ -149,7 +150,7 @@ impl BridgeProcess {
         write_frame(&mut self.stdin, req)?;
         let resp: Option<Response> = read_frame(&mut self.stdout)?;
         match resp {
-            None => Err(BridgeError::Protocol("host yanıt vermeden kapandı".into())),
+            None => Err(BridgeError::Protocol(tr("host yanıt vermeden kapandı", "the host closed without answering").into())),
             Some(Response::Error { code, message, .. }) => Err(BridgeError::Remote { code, message }),
             Some(r) => Ok(r),
         }
@@ -167,5 +168,5 @@ impl Drop for BridgeProcess {
 }
 
 fn unexpected(resp: Response) -> BridgeError {
-    BridgeError::Protocol(format!("beklenmeyen yanıt: {resp:?}"))
+    BridgeError::Protocol(trf!("beklenmeyen yanıt: {resp:?}", "unexpected response: {resp:?}"))
 }

@@ -2,36 +2,38 @@
 
 use std::collections::BTreeMap;
 
+use i18n::Text;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ActionSpec {
     pub id: &'static str,
-    pub label: &'static str,
+    pub label: Text,
     pub default_key: &'static str,
 }
 
 pub const ACTIONS: &[ActionSpec] = &[
-    ActionSpec { id: "play_pause", label: "Oynat / Duraklat", default_key: "Space" },
-    ActionSpec { id: "stop", label: "Durdur", default_key: "S" },
-    ActionSpec { id: "seek_back", label: "5 sn geri", default_key: "Left" },
-    ActionSpec { id: "seek_forward", label: "5 sn ileri", default_key: "Right" },
-    ActionSpec { id: "seek_back_long", label: "30 sn geri", default_key: "Shift+Left" },
-    ActionSpec { id: "seek_forward_long", label: "30 sn ileri", default_key: "Shift+Right" },
-    ActionSpec { id: "volume_up", label: "Ses artır", default_key: "Up" },
-    ActionSpec { id: "volume_down", label: "Ses azalt", default_key: "Down" },
-    ActionSpec { id: "mute", label: "Sessiz", default_key: "M" },
-    ActionSpec { id: "speed_up", label: "Hız artır", default_key: "]" },
-    ActionSpec { id: "speed_down", label: "Hız azalt", default_key: "[" },
-    ActionSpec { id: "speed_reset", label: "Hızı sıfırla", default_key: "Backspace" },
-    ActionSpec { id: "frame_step", label: "Kare ileri", default_key: "." },
-    ActionSpec { id: "frame_back", label: "Kare geri", default_key: "," },
-    ActionSpec { id: "ab_loop", label: "A-B döngü noktası", default_key: "L" },
-    ActionSpec { id: "screenshot", label: "Ekran görüntüsü", default_key: "Ctrl+S" },
-    ActionSpec { id: "fullscreen", label: "Tam ekran", default_key: "F" },
-    ActionSpec { id: "playlist", label: "Oynatma listesi", default_key: "P" },
-    ActionSpec { id: "open_file", label: "Dosya aç", default_key: "Ctrl+O" },
-    ActionSpec { id: "next", label: "Sonraki", default_key: "PageDown" },
-    ActionSpec { id: "previous", label: "Önceki", default_key: "PageUp" },
-    ActionSpec { id: "settings", label: "Ayarlar", default_key: "Ctrl+," },
+    ActionSpec { id: "play_pause", label: Text("Oynat / Duraklat", "Play / Pause"), default_key: "Space" },
+    ActionSpec { id: "stop", label: Text("Durdur", "Stop"), default_key: "S" },
+    ActionSpec { id: "seek_back", label: Text("5 sn geri", "Back 5 s"), default_key: "Left" },
+    ActionSpec { id: "seek_forward", label: Text("5 sn ileri", "Forward 5 s"), default_key: "Right" },
+    ActionSpec { id: "seek_back_long", label: Text("30 sn geri", "Back 30 s"), default_key: "Shift+Left" },
+    ActionSpec { id: "seek_forward_long", label: Text("30 sn ileri", "Forward 30 s"), default_key: "Shift+Right" },
+    ActionSpec { id: "volume_up", label: Text("Ses artır", "Volume up"), default_key: "Up" },
+    ActionSpec { id: "volume_down", label: Text("Ses azalt", "Volume down"), default_key: "Down" },
+    ActionSpec { id: "mute", label: Text("Sessiz", "Mute"), default_key: "M" },
+    ActionSpec { id: "speed_up", label: Text("Hız artır", "Speed up"), default_key: "]" },
+    ActionSpec { id: "speed_down", label: Text("Hız azalt", "Slow down"), default_key: "[" },
+    ActionSpec { id: "speed_reset", label: Text("Hızı sıfırla", "Reset speed"), default_key: "Backspace" },
+    ActionSpec { id: "frame_step", label: Text("Kare ileri", "Next frame"), default_key: "." },
+    ActionSpec { id: "frame_back", label: Text("Kare geri", "Previous frame"), default_key: "," },
+    ActionSpec { id: "ab_loop", label: Text("A-B döngü noktası", "A-B loop point"), default_key: "L" },
+    ActionSpec { id: "screenshot", label: Text("Ekran görüntüsü", "Screenshot"), default_key: "Ctrl+S" },
+    ActionSpec { id: "fullscreen", label: Text("Tam ekran", "Full screen"), default_key: "F" },
+    ActionSpec { id: "playlist", label: Text("Oynatma listesi", "Playlist"), default_key: "P" },
+    ActionSpec { id: "open_file", label: Text("Dosya aç", "Open file"), default_key: "Ctrl+O" },
+    ActionSpec { id: "next", label: Text("Sonraki", "Next"), default_key: "PageDown" },
+    ActionSpec { id: "previous", label: Text("Önceki", "Previous"), default_key: "PageUp" },
+    ActionSpec { id: "settings", label: Text("Ayarlar", "Settings"), default_key: "Ctrl+," },
 ];
 
 pub fn default_shortcuts() -> BTreeMap<String, String> {
@@ -96,7 +98,7 @@ pub fn is_valid_binding(text: &str) -> bool {
 /// Aynı tuşu kullanan başka bir eylem varsa onun adı.
 pub fn conflict_for(map: &BTreeMap<String, String>, id: &str) -> Option<&'static str> {
     let key = resolve(binding_for(map, id)?)?;
-    ACTIONS.iter().filter(|a| a.id != id).find(|a| binding_for(map, a.id).and_then(resolve) == Some(key)).map(|a| a.label)
+    ACTIONS.iter().filter(|a| a.id != id).find(|a| binding_for(map, a.id).and_then(resolve) == Some(key)).map(|a| a.label.get())
 }
 
 #[cfg(test)]

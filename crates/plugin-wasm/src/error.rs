@@ -1,40 +1,41 @@
 //! Eklenti motorunun ortak hata tipi.
 
+use i18n::{tr, trf};
 use std::path::PathBuf;
 
 use crate::manifest::ManifestError;
 
 #[derive(Debug, thiserror::Error)]
 pub enum PluginError {
-    #[error("manifest hatası: {0}")]
+    #[error("{}", trf!("manifest hatası: {}", "manifest error: {}", .0))]
     Manifest(#[from] ManifestError),
 
-    #[error("dosya işlemi başarısız ({path}): {source}")]
+    #[error("{}", trf!("dosya işlemi başarısız ({}): {}", "file operation failed ({}): {}", .path.display(), .source))]
     Io {
         path: PathBuf,
         #[source]
         source: std::io::Error,
     },
 
-    #[error("eklenti durum dosyası geçersiz: {0}")]
+    #[error("{}", trf!("eklenti durum dosyası geçersiz: {}", "invalid plugin state file: {}", .0))]
     State(String),
 
-    #[error("wasm derleme/başlatma hatası: {0}")]
+    #[error("{}", trf!("wasm derleme/başlatma hatası: {}", "wasm compile or start error: {}", .0))]
     Wasm(String),
 
-    #[error("eklenti bulunamadı: {0}")]
+    #[error("{}", trf!("eklenti bulunamadı: {}", "plugin not found: {}", .0))]
     NotFound(String),
 
-    #[error("eklenti zaten kurulu: {0}")]
+    #[error("{}", trf!("eklenti zaten kurulu: {}", "plugin already installed: {}", .0))]
     AlreadyInstalled(String),
 
-    #[error("eklenti init fonksiyonu {0} kodu döndürdü")]
+    #[error("{}", trf!("eklenti init fonksiyonu {} kodu döndürdü", "the plugin init function returned code {}", .0))]
     InitFailed(i32),
 
-    #[error("eklenti çalışma zamanı hatası: {0}")]
+    #[error("{}", trf!("eklenti çalışma zamanı hatası: {}", "plugin runtime error: {}", .0))]
     Runtime(String),
 
-    #[error("eklenti yakıt (fuel) limitini aştı; sonsuz döngü şüphesi, çağrı sonlandırıldı")]
+    #[error("{}", tr("eklenti yakıt (fuel) limitini aştı; sonsuz döngü şüphesi, çağrı sonlandırıldı", "the plugin exceeded its fuel limit; possible infinite loop, call stopped"))]
     OutOfFuel,
 }
 

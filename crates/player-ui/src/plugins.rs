@@ -6,6 +6,7 @@
 //! `plugins\` (yerleşik, salt-okunur listelenir). `PluginManager` tek dizin desteklediği için
 //! iki ayrı örnek tutulur; her birinin durum dosyası ayrıdır.
 
+use i18n::{tr, trf, Text};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use std::sync::mpsc::{self, Receiver};
@@ -31,7 +32,7 @@ fn now_millis() -> i64 {
 }
 
 struct Slot {
-    origin: &'static str,
+    origin: Text,
     /// Yalnızca kullanıcı dizini değiştirilebilir (kurulum/kaldırma).
     writable: bool,
     manager: PluginManager,
@@ -72,7 +73,7 @@ impl PluginsController {
             legacy_host_dir: exe_dir.clone(),
         };
         ctrl.add_slot(
-            "Kullanıcı",
+            Text("Kullanıcı", "User"),
             true,
             config_dir.join(WASM_DIR_NAME),
             config_dir.join(WASM_STATE_FILE_NAME),
@@ -80,7 +81,7 @@ impl PluginsController {
         );
         if let Some(dir) = exe_dir.map(|d| d.join(WASM_DIR_NAME)).filter(|d| d.is_dir()) {
             ctrl.add_slot(
-                "Yerleşik",
+                Text("Yerleşik", "Built-in"),
                 false,
                 dir,
                 config_dir.join(BUNDLED_STATE_FILE_NAME),
@@ -90,15 +91,15 @@ impl PluginsController {
         ctrl
     }
 
-    fn add_slot(&mut self, origin: &'static str, writable: bool, dir: PathBuf, state: PathBuf, host: Arc<Mutex<dyn PlayerHost>>) {
+    fn add_slot(&mut self, origin: Text, writable: bool, dir: PathBuf, state: PathBuf, host: Arc<Mutex<dyn PlayerHost>>) {
         match PluginManager::new(dir.clone(), state, host, SandboxConfig::default()) {
             Ok(mut manager) => {
                 for (id, err) in manager.load_enabled(now_millis()) {
-                    self.messages.push(format!("{origin} eklentisi '{id}' yüklenemedi: {err}"));
+                    self.messages.push(trf!("{} eklentisi '{id}' yüklenemedi: {err}", "{} plugin '{id}' could not be loaded: {err}", origin.get()));
                 }
                 self.slots.push(Slot { origin, writable, manager });
             }
-            Err(e) => self.messages.push(format!("{origin} eklenti motoru başlatılamadı ({}): {e}", dir.display())),
+            Err(e) => self.messages.push(trf!("{} eklenti motoru başlatılamadı ({}): {e}", "{} plugin engine could not start ({}): {e}", origin.get(), dir.display())),
         }
     }
 
@@ -112,7 +113,7 @@ impl PluginsController {
         let mut running = false;
         for slot in &mut self.slots {
             for (id, err) in slot.manager.tick(now) {
-                self.messages.push(format!("'{id}' zamanlayıcı hatası: {err}"));
+                self.messages.push(trf!("'{id}' zamanlayıcı hatası: {err}", "'{id}' timer error: {err}"));
             }
             running |= slot.manager.scan().plugins.iter().any(|p| p.status == PluginStatus::Loaded);
         }
@@ -129,7 +130,7 @@ impl PluginsController {
         let now = now_millis();
         for slot in &mut self.slots {
             for (id, err) in slot.manager.dispatch_shortcut(key, now) {
-                self.messages.push(format!("'{id}' kısayol hatası: {err}"));
+                self.messages.push(trf!("'{id}' kısayol hatası: {err}", "'{id}' shortcut error: {err}"));
             }
         }
     }
@@ -142,18 +143,18 @@ impl PluginsController {
         let now = now_millis();
         match self.user_slot_mut() {
             Some(slot) => match slot.manager.install(source, now) {
-                Ok(id) => self.messages.push(format!("'{id}' eklentisi kuruldu")),
-                Err(e) => self.messages.push(format!("Kurulum başarısız: {e}")),
+                Ok(id) => self.messages.push(trf!("'{id}' eklentisi kuruldu", "Plugin '{id}' installed")),
+                Err(e) => self.messages.push(trf!("Kurulum başarısız: {e}", "Installation failed: {e}")),
             },
-            None => self.messages.push("Kullanıcı eklenti dizini kullanılamıyor".into()),
+            None => self.messages.push(tr("Kullanıcı eklenti dizini kullanılamıyor", "The user plugin folder is unavailable").into()),
         }
     }
 
     fn uninstall(&mut self, slot_index: usize, id: &str) {
         if let Some(slot) = self.slots.get_mut(slot_index) {
             match slot.manager.uninstall(id) {
-                Ok(()) => self.messages.push(format!("'{id}' kaldırıldı")),
-                Err(e) => self.messages.push(format!("Kaldırma başarısız: {e}")),
+                Ok(()) => self.messages.push(trf!("'{id}' kaldırıldı", "'{id}' removed")),
+                Err(e) => self.messages.push(trf!("Kaldırma başarısız: {e}", "Removal failed: {e}")),
             }
         }
     }
@@ -162,7 +163,7 @@ impl PluginsController {
         let now = now_millis();
         if let Some(slot) = self.slots.get_mut(slot_index) {
             if let Err(e) = slot.manager.set_enabled(id, enabled, now) {
-                self.messages.push(format!("'{id}' etkinleştirme hatası: {e}"));
+                self.messages.push(trf!("'{id}' etkinleştirme hatası: {e}", "Could not enable or disable '{id}': {e}"));
             }
         }
     }
@@ -186,7 +187,7 @@ impl PluginsController {
         if let Err(e) = spawned {
             self.legacy_busy = false;
             self.legacy_rx = None;
-            self.legacy_error = Some(format!("Tarama başlatılamadı: {e}"));
+            self.legacy_error = Some(trf!("Tarama başlatılamadı: {e}", "Could not start the scan: {e}"));
         }
     }
 
@@ -211,9 +212,9 @@ impl PluginsController {
 
 fn compat_label(status: CompatStatus) -> (&'static str, bool) {
     match status {
-        CompatStatus::Supported => ("Destekleniyor", true),
-        CompatStatus::Partial => ("Kısmi destek", false),
-        CompatStatus::Unsupported => ("Desteklenmiyor", false),
+        CompatStatus::Supported => (tr("Destekleniyor", "Supported"), true),
+        CompatStatus::Partial => (tr("Kısmi destek", "Partial support"), false),
+        CompatStatus::Unsupported => (tr("Desteklenmiyor", "Not supported"), false),
     }
 }
 
@@ -227,21 +228,21 @@ pub fn show_panel(ui: &mut egui::Ui, tokens: &ThemeTokens, ctrl: &mut PluginsCon
 
     // --- Wasm eklentileri ---
     ui.horizontal(|ui| {
-        ui.label(RichText::new("Wasm eklentileri").strong().color(tokens.text_primary));
-        if ui.button("Eklenti yükle…").on_hover_text("Eklenti klasörünü (plugin.toml içeren) seçin").clicked() {
-            if let Some(dir) = rfd::FileDialog::new().set_title("Eklenti klasörü seç").pick_folder() {
+        ui.label(RichText::new(tr("Wasm eklentileri", "Wasm plugins")).strong().color(tokens.text_primary));
+        if ui.button(tr("Eklenti yükle…", "Install plugin…")).on_hover_text(tr("Eklenti klasörünü (plugin.toml içeren) seçin", "Choose the plugin folder (the one with plugin.toml)")).clicked() {
+            if let Some(dir) = rfd::FileDialog::new().set_title(tr("Eklenti klasörü seç", "Choose the plugin folder")).pick_folder() {
                 ctrl.install_dialog_source = Some(dir);
             }
         }
     });
     if let Some(source) = ctrl.install_dialog_source.clone() {
-        ui.label(RichText::new(format!("Kurulsun mu? {}", source.display())).color(tokens.warning));
+        ui.label(RichText::new(trf!("Kurulsun mu? {}", "Install this? {}", source.display())).color(tokens.warning));
         ui.horizontal(|ui| {
-            if ui.button("Kur").clicked() {
+            if ui.button(tr("Kur", "Install")).clicked() {
                 ctrl.install_from(&source);
                 ctrl.install_dialog_source = None;
             }
-            if ui.button("Vazgeç").clicked() {
+            if ui.button(tr("Vazgeç", "Cancel")).clicked() {
                 ctrl.install_dialog_source = None;
             }
         });
@@ -256,21 +257,21 @@ pub fn show_panel(ui: &mut egui::Ui, tokens: &ThemeTokens, ctrl: &mut PluginsCon
             any = true;
             ui.horizontal(|ui| {
                 let mut enabled = p.enabled;
-                if ui.checkbox(&mut enabled, "").on_hover_text("Etkin / devre dışı").changed() {
+                if ui.checkbox(&mut enabled, "").on_hover_text(tr("Etkin / devre dışı", "Enabled / disabled")).changed() {
                     toggles.push((slot_index, p.id.clone(), enabled));
                 }
                 ui.label(RichText::new(format!("{} {}", p.name, p.version)).strong().color(tokens.text_primary));
-                ui.label(RichText::new(format!("[{}]", slot.origin)).small().color(tokens.text_secondary));
+                ui.label(RichText::new(format!("[{}]", slot.origin.get())).small().color(tokens.text_secondary));
                 let perms: Vec<String> = p.permissions.iter().map(|perm| format!("{perm:?}")).collect();
                 if !perms.is_empty() {
-                    ui.label(RichText::new(format!("İzinler: {}", perms.join(", "))).small().color(tokens.text_secondary));
+                    ui.label(RichText::new(trf!("İzinler: {}", "Permissions: {}", perms.join(", "))).small().color(tokens.text_secondary));
                 }
                 match &p.status {
-                    PluginStatus::Loaded => ui.label(RichText::new("Çalışıyor").color(tokens.success)),
-                    PluginStatus::Disabled => ui.label(RichText::new("Devre dışı").color(tokens.text_secondary)),
-                    PluginStatus::Error(e) => ui.label(RichText::new(format!("Hata: {e}")).color(tokens.danger)),
+                    PluginStatus::Loaded => ui.label(RichText::new(tr("Çalışıyor", "Running")).color(tokens.success)),
+                    PluginStatus::Disabled => ui.label(RichText::new(tr("Devre dışı", "Disabled")).color(tokens.text_secondary)),
+                    PluginStatus::Error(e) => ui.label(RichText::new(trf!("Hata: {e}", "Error: {e}")).color(tokens.danger)),
                 };
-                if slot.writable && ui.small_button("Kaldır").clicked() {
+                if slot.writable && ui.small_button(tr("Kaldır", "Remove")).clicked() {
                     uninstall_request = Some((slot_index, p.id.clone()));
                 }
             });
@@ -280,11 +281,11 @@ pub fn show_panel(ui: &mut egui::Ui, tokens: &ThemeTokens, ctrl: &mut PluginsCon
         }
         for d in &report.discovery_errors {
             any = true;
-            ui.label(RichText::new(format!("Atlandı {}: {}", d.dir.display(), d.message)).small().color(tokens.warning));
+            ui.label(RichText::new(trf!("Atlandı {}: {}", "Skipped {}: {}", d.dir.display(), d.message)).small().color(tokens.warning));
         }
     }
     if !any {
-        ui.label(RichText::new("Eklenti bulunamadı. Eklenti klasörünü 'Eklenti yükle' ile ekleyin.").color(tokens.text_secondary));
+        ui.label(RichText::new(tr("Eklenti bulunamadı. Eklenti klasörünü 'Eklenti yükle' ile ekleyin.", "No plugins found. Add a plugin folder with 'Install plugin'.")).color(tokens.text_secondary));
     }
     for (slot_index, id, enabled) in toggles {
         ctrl.set_enabled(slot_index, &id, enabled);
@@ -295,17 +296,17 @@ pub fn show_panel(ui: &mut egui::Ui, tokens: &ThemeTokens, ctrl: &mut PluginsCon
     if let Some((slot_index, id)) = ctrl.pending_uninstall.clone() {
         let mut open = true;
         let mut decided = None;
-        egui::Window::new("Eklentiyi kaldır")
+        egui::Window::new(tr("Eklentiyi kaldır", "Remove plugin"))
             .open(&mut open)
             .collapsible(false)
             .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
             .show(ui.ctx(), |ui| {
-                ui.label(format!("'{id}' eklentisi ve dosyaları silinecek. Devam edilsin mi?"));
+                ui.label(trf!("'{id}' eklentisi ve dosyaları silinecek. Devam edilsin mi?", "Plugin '{id}' and its files will be deleted. Continue?"));
                 ui.horizontal(|ui| {
-                    if ui.button("Kaldır").clicked() {
+                    if ui.button(tr("Kaldır", "Remove")).clicked() {
                         decided = Some(true);
                     }
-                    if ui.button("Vazgeç").clicked() {
+                    if ui.button(tr("Vazgeç", "Cancel")).clicked() {
                         decided = Some(false);
                     }
                 });
@@ -328,40 +329,40 @@ pub fn show_panel(ui: &mut egui::Ui, tokens: &ThemeTokens, ctrl: &mut PluginsCon
     ui.separator();
 
     // --- Uyumluluk taraması ---
-    ui.label(RichText::new("PotPlayer / KMPlayer uyumluluk taraması").strong().color(tokens.text_primary));
+    ui.label(RichText::new(tr("PotPlayer / KMPlayer uyumluluk taraması", "PotPlayer / KMPlayer compatibility scan")).strong().color(tokens.text_primary));
     ui.horizontal(|ui| {
-        if ui.add_enabled(!ctrl.legacy_busy, egui::Button::new("Klasör seç ve tara…")).clicked() {
-            if let Some(dir) = rfd::FileDialog::new().set_title("Eklenti klasörü seç").pick_folder() {
+        if ui.add_enabled(!ctrl.legacy_busy, egui::Button::new(tr("Klasör seç ve tara…", "Choose a folder and scan…"))).clicked() {
+            if let Some(dir) = rfd::FileDialog::new().set_title(tr("Eklenti klasörü seç", "Choose the plugin folder")).pick_folder() {
                 ctrl.start_legacy_scan(dir);
             }
         }
-        ui.checkbox(&mut ctrl.legacy_recursive, "Alt klasörler dahil");
+        ui.checkbox(&mut ctrl.legacy_recursive, tr("Alt klasörler dahil", "Include subfolders"));
         if ctrl.legacy_busy {
             ui.spinner();
-            ui.label(RichText::new("Taranıyor…").color(tokens.text_secondary));
+            ui.label(RichText::new(tr("Taranıyor…", "Scanning…")).color(tokens.text_secondary));
         }
     });
     if let Some(e) = ctrl.legacy_error.clone() {
         ui.label(RichText::new(e).color(tokens.danger));
     }
     if let Some(report) = ctrl.legacy_report.as_ref() {
-        ui.label(format!(
-            "Desteklenen: {} · Kısmi: {} · Desteklenmeyen: {}",
+        ui.label(trf!(
+            "Desteklenen: {} · Kısmi: {} · Desteklenmeyen: {}", "Supported: {} · Partial: {} · Not supported: {}",
             report.summary.supported, report.summary.partial, report.summary.unsupported
         ));
-        if ui.button("Raporu JSON olarak kaydet…").clicked() {
-            if let Some(path) = rfd::FileDialog::new().set_file_name("uyumluluk-raporu.json").save_file() {
+        if ui.button(tr("Raporu JSON olarak kaydet…", "Save report as JSON…")).clicked() {
+            if let Some(path) = rfd::FileDialog::new().set_file_name(tr("uyumluluk-raporu.json", "compatibility-report.json")).save_file() {
                 if let Err(e) = report.write_json(&path) {
-                    ctrl.legacy_error = Some(format!("Rapor yazılamadı: {e}"));
+                    ctrl.legacy_error = Some(trf!("Rapor yazılamadı: {e}", "Could not write the report: {e}"));
                 }
             }
         }
         egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
             egui::Grid::new("legacy_report_grid").num_columns(4).striped(true).show(ui, |ui| {
-                ui.label(RichText::new("Dosya").strong().color(tokens.text_primary));
-                ui.label(RichText::new("Durum").strong().color(tokens.text_primary));
-                ui.label(RichText::new("Mimari").strong().color(tokens.text_primary));
-                ui.label(RichText::new("Açıklama").strong().color(tokens.text_primary));
+                ui.label(RichText::new(tr("Dosya", "File")).strong().color(tokens.text_primary));
+                ui.label(RichText::new(tr("Durum", "Status")).strong().color(tokens.text_primary));
+                ui.label(RichText::new(tr("Mimari", "Architecture")).strong().color(tokens.text_primary));
+                ui.label(RichText::new(tr("Açıklama", "Description")).strong().color(tokens.text_primary));
                 ui.end_row();
                 for e in &report.entries {
                     ui.label(e.file_name.clone());

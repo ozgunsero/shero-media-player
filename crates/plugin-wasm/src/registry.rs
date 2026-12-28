@@ -1,5 +1,6 @@
 //! Eklenti keşfi (`plugins/<id>/plugin.toml`), kalıcı etkin/devre dışı durumu ve dosya kopyalama.
 
+use i18n::trf;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -56,7 +57,7 @@ pub fn discover(plugins_dir: &Path) -> Discovery {
                 if out.plugins.iter().any(|p| p.manifest.id == plugin.manifest.id) {
                     out.errors.push(DiscoveryError {
                         dir,
-                        message: format!("yinelenen eklenti id'si: {}", plugin.manifest.id),
+                        message: trf!("yinelenen eklenti id'si: {}", "duplicate plugin id: {}", plugin.manifest.id),
                     });
                 } else {
                     out.plugins.push(plugin);
@@ -72,11 +73,11 @@ pub fn discover(plugins_dir: &Path) -> Discovery {
 pub fn load_manifest_dir(dir: &Path) -> Result<DiscoveredPlugin, String> {
     let manifest_path = dir.join(MANIFEST_FILE);
     let text = fs::read_to_string(&manifest_path)
-        .map_err(|e| format!("{} okunamadı: {e}", manifest_path.display()))?;
+        .map_err(|e| trf!("{} okunamadı: {e}", "could not read {}: {e}", manifest_path.display()))?;
     let manifest = PluginManifest::parse(&text).map_err(|e| e.to_string())?;
     let wasm_path = dir.join(&manifest.entry);
     if !wasm_path.is_file() {
-        return Err(format!("giriş dosyası bulunamadı: {}", wasm_path.display()));
+        return Err(trf!("giriş dosyası bulunamadı: {}", "entry file not found: {}", wasm_path.display()));
     }
     Ok(DiscoveredPlugin {
         manifest,

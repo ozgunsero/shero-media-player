@@ -1,6 +1,7 @@
 //! Oynatma motoru soyutlaması. Gerçek motor `player-core` (libmpv) tabanlı `MpvBackend`'dir.
 //! Motor yoksa her işlem [`PlaybackError::EngineUnavailable`] döner ve UI bunu gösterir.
 
+use i18n::{trf, Text};
 use std::fmt;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -16,9 +17,9 @@ pub enum PlaybackError {
 impl fmt::Display for PlaybackError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            PlaybackError::EngineUnavailable(why) => write!(f, "Oynatma motoru kullanılamıyor: {why}"),
-            PlaybackError::Load { source, reason } => write!(f, "Açılamadı ({source}): {reason}"),
-            PlaybackError::Engine(msg) => write!(f, "Oynatma hatası: {msg}"),
+            PlaybackError::EngineUnavailable(why) => f.write_str(&trf!("Oynatma motoru kullanılamıyor: {why}", "The playback engine is unavailable: {why}")),
+            PlaybackError::Load { source, reason } => f.write_str(&trf!("Açılamadı ({source}): {reason}", "Could not open ({source}): {reason}")),
+            PlaybackError::Engine(msg) => f.write_str(&trf!("Oynatma hatası: {msg}", "Playback error: {msg}")),
         }
     }
 }
@@ -55,11 +56,11 @@ pub enum AbLoopState {
 #[derive(Debug, Default)]
 pub struct UnavailableBackend;
 
-const UNAVAILABLE_REASON: &str = "libmpv yüklenemedi; oynatma kullanılamıyor";
+const UNAVAILABLE_REASON: Text = Text("libmpv yüklenemedi; oynatma kullanılamıyor", "libmpv could not be loaded; playback is unavailable");
 
 impl UnavailableBackend {
     fn err<T>() -> PlaybackResult<T> {
-        Err(PlaybackError::EngineUnavailable(UNAVAILABLE_REASON.to_string()))
+        Err(PlaybackError::EngineUnavailable(UNAVAILABLE_REASON.get().to_string()))
     }
 }
 

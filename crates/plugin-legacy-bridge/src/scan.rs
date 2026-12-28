@@ -8,6 +8,7 @@
 //!   oynatma yolu eksik.
 //! - `Unsupported`: geçersiz dosya, yanlış bit yüksekliği, eksik motor vb.
 
+use i18n::{tr, trf};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -121,21 +122,21 @@ pub fn classify_pe(
     let info = match pe {
         Ok(info) => info,
         Err(e) => {
-            return (CompatStatus::Unsupported, format!("geçerli bir PE dosyası değil: {e}"), None);
+            return (CompatStatus::Unsupported, trf!("geçerli bir PE dosyası değil: {e}", "not a valid PE file: {e}"), None);
         }
     };
     if !info.is_dll {
         return (
             CompatStatus::Unsupported,
-            "çalıştırılabilir (EXE) dosya; eklenti DLL'i değil".into(),
+            tr("çalıştırılabilir (EXE) dosya; eklenti DLL'i değil", "executable (EXE) file, not a plugin DLL").into(),
             Some(info.arch),
         );
     }
     if !host_arches.contains(&info.arch) {
         return (
             CompatStatus::Unsupported,
-            format!(
-                "{} modül; bu mimari için bridge-host bulunamadı (bit yüksekliği uyumsuz)",
+            trf!(
+                "{} modül; bu mimari için bridge-host bulunamadı (bit yüksekliği uyumsuz)", "{} module; no bridge-host found for this architecture (bitness mismatch)",
                 info.arch.label()
             ),
             Some(info.arch),
@@ -143,9 +144,9 @@ pub fn classify_pe(
     }
     let reason = match kind {
         PluginKind::DirectShowFilter => {
-            "DirectShow filtresi; bridge üzerinden yüklenebilir, grafik entegrasyonu henüz yok (TODO)"
+            tr("DirectShow filtresi; bridge üzerinden yüklenebilir, grafik entegrasyonu henüz yok (TODO)", "DirectShow filter; can be loaded through the bridge, graph integration is not available yet (TODO)")
         }
-        _ => "DLL bridge üzerinden yüklenebilir; DSP ses işleme ABI'si henüz uygulanmadı (TODO)",
+        _ => tr("DLL bridge üzerinden yüklenebilir; DSP ses işleme ABI'si henüz uygulanmadı (TODO)", "The DLL can be loaded through the bridge; the DSP audio ABI is not implemented yet (TODO)"),
     };
     (CompatStatus::Partial, reason.into(), Some(info.arch))
 }
@@ -155,12 +156,12 @@ pub fn classify_script(kind: ScriptKind, engine_available: bool) -> (CompatStatu
     if engine_available {
         (
             CompatStatus::Partial,
-            format!("{kind:?} motoru bulundu; betik profili oluşturulabilir, oynatma köprüsü henüz bağlanmadı (TODO)"),
+            trf!("{kind:?} motoru bulundu; betik profili oluşturulabilir, oynatma köprüsü henüz bağlanmadı (TODO)", "{kind:?} engine found; a script profile can be created, but the playback bridge is not connected yet (TODO)"),
         )
     } else {
         (
             CompatStatus::Unsupported,
-            format!("{kind:?} motoru bulunamadı; kurulum yapılmadan betik çalıştırılamaz"),
+            trf!("{kind:?} motoru bulunamadı; kurulum yapılmadan betik çalıştırılamaz", "{kind:?} engine not found; scripts cannot run until it is installed"),
         )
     }
 }
@@ -191,7 +192,7 @@ pub fn scan_directory(root: &Path, opts: &ScanOptions) -> Result<ScanReport> {
     if !root.is_dir() {
         return Err(BridgeError::Io(std::io::Error::new(
             std::io::ErrorKind::NotFound,
-            format!("klasör bulunamadı: {}", root.display()),
+            trf!("klasör bulunamadı: {}", "folder not found: {}", root.display()),
         )));
     }
     let mut files = Vec::new();

@@ -12,6 +12,7 @@
 //! veya başka bir modül import eden eklenti, bağlanmamış import nedeniyle yüklenmez;
 //! yani dosya sistemi ve ağ erişimi yoktur.
 
+use i18n::tr;
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
@@ -152,7 +153,7 @@ impl WasmEngine {
             .instantiate(&mut store, &module)
             .map_err(|e| {
                 if e.downcast_ref::<Trap>().is_some() {
-                    classify(e, "başlatma")
+                    classify(e, tr("başlatma", "start"))
                 } else {
                     // Bağlanmamış import (ör. WASI) gibi yükleme hataları.
                     wasm_err(e)

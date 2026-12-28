@@ -1,6 +1,7 @@
 //! Altyazı yardımcıları: uzantı denetimi, yan dosya bulma, kodlama algılama ve
 //! çift altyazı (primary/secondary) seçim durumu.
 
+use i18n::tr;
 use std::path::{Path, PathBuf};
 
 use crate::error::{CoreError, Result};
@@ -327,7 +328,7 @@ impl SubtitleSelection {
     pub fn set_secondary(&mut self, track: Option<i64>) -> Result<()> {
         if track.is_some() && track == self.primary {
             return Err(CoreError::InvalidArgument(
-                "ikincil altyazı, birincil altyazı ile aynı olamaz".to_string(),
+                tr("ikincil altyazı, birincil altyazı ile aynı olamaz", "the secondary subtitle cannot be the same as the primary").to_string(),
             ));
         }
         self.secondary = track;

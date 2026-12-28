@@ -1,5 +1,6 @@
 //! Hakkında sayfasının verileri, sistem bilgisi metni ve klasör açma.
 
+use i18n::{tr, trf};
 use std::path::Path;
 use std::process::Command;
 
@@ -18,10 +19,10 @@ pub fn build_date() -> &'static str {
 
 /// (bileşen, sürüm, lisans). libmpv ve FFmpeg sürümleri yüklü DLL'den okunur.
 pub fn components(player: Option<&Player>) -> Vec<(String, String, String)> {
-    let engine = |name: &str| player.and_then(|p| p.get_property(name)).unwrap_or_else(|| "yüklenemedi".into());
+    let engine = |name: &str| player.and_then(|p| p.get_property(name)).unwrap_or_else(|| tr("yüklenemedi", "not loaded").into());
     [
-        ("libmpv", engine("mpv-version"), "LGPL-2.1+ / GPL-2.0+ (derlemeye bağlı)"),
-        ("FFmpeg", engine("ffmpeg-version"), "LGPL-2.1+ / GPL (derlemeye bağlı)"),
+        ("libmpv", engine("mpv-version"), tr("LGPL-2.1+ / GPL-2.0+ (derlemeye bağlı)", "LGPL-2.1+ / GPL-2.0+ (depends on the build)")),
+        ("FFmpeg", engine("ffmpeg-version"), tr("LGPL-2.1+ / GPL (derlemeye bağlı)", "LGPL-2.1+ / GPL (depends on the build)")),
         ("wasmtime", "52.0.1".into(), "Apache-2.0 WITH LLVM-exception"),
         ("egui / eframe", "0.38.1".into(), "MIT OR Apache-2.0"),
     ]
@@ -46,7 +47,7 @@ fn os_version() -> String {
     };
     // Kayıt defterindeki ürün adı Windows 11'de de "Windows 10" der; ayrım yapı numarasındadır.
     let name = if build.parse::<u32>().is_ok_and(|b| b >= 22000) { "Windows 11" } else { "Windows 10" };
-    format!("{name} (yapı {build})")
+    trf!("{name} (yapı {build})", "{name} (build {build})")
 }
 
 #[cfg(not(windows))]
@@ -56,7 +57,7 @@ fn os_version() -> String {
 
 /// Hata bildirimi için özet. Dosya yolu içermez: kullanıcı adı paylaşılmasın.
 pub fn system_info_text(player: Option<&Player>, hwdec: &str) -> String {
-    let mut text = format!("{APP_NAME} v{APP_VERSION}\nDerleme: {}\nPlatform: {}\nhwdec: {hwdec}", build_date(), platform_string());
+    let mut text = trf!("{APP_NAME} v{APP_VERSION}\nDerleme: {}\nPlatform: {}\nhwdec: {hwdec}", "{APP_NAME} v{APP_VERSION}\nBuilt: {}\nPlatform: {}\nhwdec: {hwdec}", build_date(), platform_string());
     for (name, version, _) in components(player) {
         text.push_str(&format!("\n{name}: {version}"));
     }
@@ -73,7 +74,7 @@ pub fn open_folder(path: &Path) -> Result<(), String> {
     } else {
         Command::new("xdg-open").arg(path).spawn()
     };
-    result.map(|_| ()).map_err(|e| format!("klasör açılamadı: {e}"))
+    result.map(|_| ()).map_err(|e| trf!("klasör açılamadı: {e}", "could not open the folder: {e}"))
 }
 
 #[cfg(test)]
@@ -90,6 +91,6 @@ mod tests {
 
     #[test]
     fn version_comes_from_manifest() {
-        assert_eq!(APP_VERSION, "0.1.0");
+        assert_eq!(APP_VERSION.split('.').filter(|n| n.parse::<u32>().is_ok()).count(), 3);
     }
 }

@@ -4,6 +4,7 @@
 //! olmadan test edilebilir. Presetler yerleşik (`builtin_presets`) ve kullanıcı
 //! tanımlı olmak üzere iki kaynaktan gelir; kullanıcı presetleri JSON'da tutulur.
 
+use i18n::{tr, trf};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -57,8 +58,8 @@ impl EqSettings {
     /// Belirli bir bandın kazancını ayarlar (değer sınırlandırılır).
     pub fn set_band(&mut self, index: usize, gain_db: f32) -> Result<()> {
         if index >= EQ_FREQUENCIES_HZ.len() {
-            return Err(CoreError::InvalidArgument(format!(
-                "EQ bant indeksi 0-9 arasında olmalı, verilen: {index}"
+            return Err(CoreError::InvalidArgument(trf!(
+                "EQ bant indeksi 0-9 arasında olmalı, verilen: {index}", "the EQ band index must be 0-9, got {index}"
             )));
         }
         self.bands_db[index] = clamp_gain(gain_db);
@@ -225,7 +226,7 @@ impl PresetLibrary {
         match &self.path {
             Some(path) => self.save(path),
             None => Err(CoreError::InvalidArgument(
-                "preset kütüphanesi bir dosyaya bağlı değil".to_string(),
+                tr("preset kütüphanesi bir dosyaya bağlı değil", "the preset library is not bound to a file").to_string(),
             )),
         }
     }
@@ -256,8 +257,8 @@ impl PresetLibrary {
     pub fn add(&mut self, preset: Preset) -> Result<()> {
         let name = validate_name(&preset.name)?;
         if self.all().iter().any(|p| names_eq(&p.name, &name)) {
-            return Err(CoreError::InvalidArgument(format!(
-                "'{name}' adında bir preset zaten var"
+            return Err(CoreError::InvalidArgument(trf!(
+                "'{name}' adında bir preset zaten var", "a preset named '{name}' already exists"
             )));
         }
         self.user.push(Preset::new(name, preset.eq));
@@ -268,7 +269,7 @@ impl PresetLibrary {
     pub fn update(&mut self, old_name: &str, new: Preset) -> Result<()> {
         if Self::is_builtin(old_name) {
             return Err(CoreError::InvalidArgument(
-                "yerleşik presetler düzenlenemez".to_string(),
+                tr("yerleşik presetler düzenlenemez", "built-in presets cannot be edited").to_string(),
             ));
         }
         let new_name = validate_name(&new.name)?;
@@ -276,7 +277,7 @@ impl PresetLibrary {
             .user
             .iter()
             .position(|p| names_eq(&p.name, old_name))
-            .ok_or_else(|| CoreError::InvalidArgument(format!("'{old_name}' presetini bulunamadı")))?;
+            .ok_or_else(|| CoreError::InvalidArgument(trf!("'{old_name}' presetini bulunamadı", "preset '{old_name}' was not found")))?;
         let clash = builtin_presets().iter().any(|p| names_eq(&p.name, &new_name))
             || self
                 .user
@@ -284,8 +285,8 @@ impl PresetLibrary {
                 .enumerate()
                 .any(|(i, p)| i != idx && names_eq(&p.name, &new_name));
         if clash {
-            return Err(CoreError::InvalidArgument(format!(
-                "'{new_name}' adında bir preset zaten var"
+            return Err(CoreError::InvalidArgument(trf!(
+                "'{new_name}' adında bir preset zaten var", "a preset named '{new_name}' already exists"
             )));
         }
         self.user[idx] = Preset::new(new_name, new.eq);
@@ -296,14 +297,14 @@ impl PresetLibrary {
     pub fn remove(&mut self, name: &str) -> Result<Preset> {
         if Self::is_builtin(name) {
             return Err(CoreError::InvalidArgument(
-                "yerleşik presetler silinemez".to_string(),
+                tr("yerleşik presetler silinemez", "built-in presets cannot be deleted").to_string(),
             ));
         }
         let idx = self
             .user
             .iter()
             .position(|p| names_eq(&p.name, name))
-            .ok_or_else(|| CoreError::InvalidArgument(format!("'{name}' presetini bulunamadı")))?;
+            .ok_or_else(|| CoreError::InvalidArgument(trf!("'{name}' presetini bulunamadı", "preset '{name}' was not found")))?;
         Ok(self.user.remove(idx))
     }
 }
@@ -315,7 +316,7 @@ fn names_eq(a: &str, b: &str) -> bool {
 fn validate_name(name: &str) -> Result<String> {
     let trimmed = name.trim();
     if trimmed.is_empty() {
-        return Err(CoreError::InvalidArgument("preset adı boş olamaz".to_string()));
+        return Err(CoreError::InvalidArgument(tr("preset adı boş olamaz", "the preset name cannot be empty").to_string()));
     }
     Ok(trimmed.to_string())
 }

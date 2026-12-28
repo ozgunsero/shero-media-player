@@ -2,6 +2,7 @@
 //! `[ui]` tablosu olarak saklanır; dosyadaki diğer tablolar (player-core'a ait
 //! olanlar) korunur.
 
+use i18n::trf;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -44,6 +45,8 @@ impl Default for UiConfig {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct GeneralSettings {
+    /// Arayüz dili; dosyada yoksa Windows bölge ayarına göre seçilir.
+    pub language: i18n::Language,
     /// Açılışta son kalınan yerden devam et.
     pub resume_playback: bool,
     pub start_maximized: bool,
@@ -53,7 +56,7 @@ pub struct GeneralSettings {
 
 impl Default for GeneralSettings {
     fn default() -> Self {
-        Self { resume_playback: true, start_maximized: false, add_to_playlist_on_open: true }
+        Self { language: i18n::Language::default(), resume_playback: true, start_maximized: false, add_to_playlist_on_open: true }
     }
 }
 
@@ -237,7 +240,7 @@ pub fn merge_into_document(existing: &str, cfg: &UiConfig) -> Result<String, Str
     let mut doc: toml::Table = if existing.trim().is_empty() {
         toml::Table::new()
     } else {
-        toml::from_str(existing).map_err(|e| format!("mevcut config ayrıştırılamadı: {e}"))?
+        toml::from_str(existing).map_err(|e| trf!("mevcut config ayrıştırılamadı: {e}", "could not parse the existing config: {e}"))?
     };
     let ui_value = toml::Value::try_from(cfg).map_err(|e| e.to_string())?;
     doc.insert(UI_TABLE.to_string(), ui_value);

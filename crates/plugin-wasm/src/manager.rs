@@ -1,5 +1,6 @@
 //! Eklentilerin yaşam döngüsü: yükle, kaldır, etkinleştir, devre dışı bırak, olay dağıtımı.
 
+use i18n::{tr, trf};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -91,7 +92,7 @@ impl PluginManager {
                 } else if self.runtimes.contains_key(&id) {
                     PluginStatus::Loaded
                 } else {
-                    PluginStatus::Error("henüz yüklenmedi".into())
+                    PluginStatus::Error(tr("henüz yüklenmedi", "not loaded yet").into())
                 };
                 PluginInfo {
                     id,
@@ -163,7 +164,7 @@ impl PluginManager {
         self.state.save(&self.state_path)?;
 
         let installed = registry::load_manifest_dir(&target)
-            .map_err(|msg| PluginError::State(format!("kurulum sonrası doğrulama: {msg}")))?;
+            .map_err(|msg| PluginError::State(trf!("kurulum sonrası doğrulama: {msg}", "post-install check: {msg}")))?;
         self.load_one(&installed.manifest, &installed.wasm_path, now_ms)?;
         Ok(id)
     }

@@ -7,6 +7,7 @@ authors.workspace = true
 description = "Shero Media Player codec yöneticisi: sistem taraması, manifest, SHA-256 doğrulamalı indirme ve sessiz kurulum (UI'dan bağımsız)."
 
 [dependencies]
+i18n = { path = "../i18n" }
 serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true

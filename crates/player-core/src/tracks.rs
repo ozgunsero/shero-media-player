@@ -5,6 +5,7 @@
 //! `mpv_get_property_string` ile çalışır; JSON ayrıştırması gerektirmez.
 //! Okuma mantığı bir `get` closure'ı alır; böylece mpv olmadan test edilebilir.
 
+use i18n::{tr, trf};
 use std::path::Path;
 
 use crate::error::{CoreError, Result};
@@ -128,13 +129,13 @@ impl Player {
     /// Harici bir altyazı dosyasını (`sub-add`) ekler. Uzantı desteklenmiyorsa hata döner.
     pub fn add_subtitle_file(&self, path: &Path, flag: SubAddFlag) -> Result<()> {
         if !is_subtitle_path(path) {
-            return Err(CoreError::InvalidArgument(format!(
-                "desteklenmeyen altyazı uzantısı: {}",
+            return Err(CoreError::InvalidArgument(trf!(
+                "desteklenmeyen altyazı uzantısı: {}", "unsupported subtitle extension: {}",
                 path.display()
             )));
         }
         let text = path.to_str().ok_or_else(|| {
-            CoreError::InvalidArgument("altyazı yolu UTF-8 olmalı".to_string())
+            CoreError::InvalidArgument(tr("altyazı yolu UTF-8 olmalı", "the subtitle path must be UTF-8").to_string())
         })?;
         self.command(&["sub-add", text, flag.as_mpv()])
     }
@@ -148,13 +149,13 @@ impl Player {
         lang: Option<&str>,
     ) -> Result<()> {
         if !is_subtitle_path(path) {
-            return Err(CoreError::InvalidArgument(format!(
-                "desteklenmeyen altyazı uzantısı: {}",
+            return Err(CoreError::InvalidArgument(trf!(
+                "desteklenmeyen altyazı uzantısı: {}", "unsupported subtitle extension: {}",
                 path.display()
             )));
         }
         let text = path.to_str().ok_or_else(|| {
-            CoreError::InvalidArgument("altyazı yolu UTF-8 olmalı".to_string())
+            CoreError::InvalidArgument(tr("altyazı yolu UTF-8 olmalı", "the subtitle path must be UTF-8").to_string())
         })?;
         let mut args = vec!["sub-add", text, flag.as_mpv()];
         if let Some(t) = title {

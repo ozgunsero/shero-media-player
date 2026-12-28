@@ -2,6 +2,7 @@
 //!
 //! Bu modüller saf durum tutar; mpv'ye uygulama `player` modülünde yapılır.
 
+use i18n::tr;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{CoreError, Result};
@@ -71,10 +72,10 @@ impl AbLoop {
                 Ok(())
             }
             Some(_) => Err(CoreError::InvalidArgument(
-                "B noktası A noktasından sonra olmalı".to_string(),
+                tr("B noktası A noktasından sonra olmalı", "point B must come after point A").to_string(),
             )),
             None => Err(CoreError::InvalidArgument(
-                "önce A noktası ayarlanmalı".to_string(),
+                tr("önce A noktası ayarlanmalı", "set point A first").to_string(),
             )),
         }
     }

@@ -15,6 +15,7 @@
 //! * Güncelleme callback'i mpv'nin herhangi bir iş parçacığından çağrılabilir. Callback
 //!   içinde mpv API'si çağrılmaz; yalnızca yeniden çizim istenir.
 
+use i18n::tr;
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::ptr;
 use std::sync::Arc;
@@ -155,7 +156,7 @@ impl RenderContext {
     {
         let syms = player.render_symbols().ok_or_else(|| {
             CoreError::LibmpvLoad(
-                "bu libmpv sürümünde render API (mpv_render_context_*) yok".to_string(),
+                tr("bu libmpv sürümünde render API (mpv_render_context_*) yok", "this libmpv version has no render API (mpv_render_context_*)").to_string(),
             )
         })?;
         let proc_addr: Box<Box<ProcAddrFn>> = Box::new(Box::new(get_proc_address));
@@ -186,7 +187,7 @@ impl RenderContext {
             return Err(CoreError::Mpv {
                 op: "mpv_render_context_create",
                 code: -1,
-                message: "render context NULL döndü".to_string(),
+                message: tr("render context NULL döndü", "the render context came back NULL").to_string(),
             });
         }
         Ok(Self {

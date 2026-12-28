@@ -12,6 +12,18 @@ pub fn clamp_gain(db: f32) -> f32 {
     }
 }
 
+/// Bantlar elle değiştirildiğinde yapılandırmaya yazılan ad (dilden bağımsız sabit).
+pub const CUSTOM_PRESET: &str = "Özel";
+
+/// Presetin arayüzde gösterilecek adı.
+pub fn preset_label(name: &str) -> &str {
+    if name == CUSTOM_PRESET {
+        i18n::tr(CUSTOM_PRESET, "Custom")
+    } else {
+        name
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

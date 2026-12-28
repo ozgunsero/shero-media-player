@@ -1,6 +1,7 @@
 //! Merkezi tema modeli. Arayüzde sabit renk kodu kullanılmaz; tüm renkler
 //! [`ThemeTokens`] üzerinden gelir.
 
+use i18n::tr;
 use egui::{Color32, Stroke, Visuals};
 use serde::{Deserialize, Serialize};
 
@@ -20,9 +21,9 @@ impl ThemeChoice {
 
     pub fn label(self) -> &'static str {
         match self {
-            ThemeChoice::Dark => "Koyu",
-            ThemeChoice::Light => "Açık",
-            ThemeChoice::System => "Sistem",
+            ThemeChoice::Dark => tr("Koyu", "Dark"),
+            ThemeChoice::Light => tr("Açık", "Light"),
+            ThemeChoice::System => tr("Sistem", "System"),
         }
     }
 

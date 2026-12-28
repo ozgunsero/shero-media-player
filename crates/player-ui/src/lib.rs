@@ -23,6 +23,7 @@ pub mod shortcuts;
 pub mod subtitles;
 pub mod theme;
 
+use i18n::trf;
 pub use app::{ShApp, APP_TITLE};
 
 /// Başlatma seçenekleri (komut satırından gelir).
@@ -57,6 +58,7 @@ pub fn run_with(options: RunOptions) -> eframe::Result {
         None => config::config_file_path(),
     };
     let cfg = config::load_from(&config_path);
+    i18n::set(cfg.general.language);
     let log_dir = config_path.parent().unwrap_or(std::path::Path::new(".")).join("logs");
     init_tracing(&cfg.advanced.log_level, &log_dir);
     let initial = options.initial;
@@ -93,7 +95,7 @@ pub fn run_with(options: RunOptions) -> eframe::Result {
                 Ok(engine) => app.attach_engine(engine),
                 Err(e) => {
                     tracing::error!("libmpv başlatılamadı: {e}");
-                    app.set_status(format!("Oynatma motoru başlatılamadı: {e}"), true);
+                    app.set_status(trf!("Oynatma motoru başlatılamadı: {e}", "Could not start the playback engine: {e}"), true);
                 }
             }
             if let Some(path) = initial {

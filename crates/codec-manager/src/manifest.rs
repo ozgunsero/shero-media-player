@@ -8,6 +8,7 @@
 //! yüklenmeye devam eder. `sha256` boşsa girdi yüklenir ama `is_downloadable()` false döner
 //! ve indirici bu girdiyi reddeder.
 
+use i18n::{tr, trf};
 use std::collections::HashSet;
 use std::path::Path;
 
@@ -104,13 +105,13 @@ pub fn parse_manifest(text: &str) -> Result<Manifest> {
 
     let obj = root
         .as_object()
-        .ok_or_else(|| CodecError::ManifestShape("kök nesne değil".into()))?;
+        .ok_or_else(|| CodecError::ManifestShape(tr("kök nesne değil", "the root is not an object").into()))?;
 
     let schema_version = match obj.get("schema_version") {
         None => SUPPORTED_SCHEMA_VERSION,
         Some(v) => v
             .as_u64()
-            .ok_or_else(|| CodecError::ManifestShape("schema_version sayı değil".into()))?,
+            .ok_or_else(|| CodecError::ManifestShape(tr("schema_version sayı değil", "schema_version is not a number").into()))?,
     };
     if schema_version != SUPPORTED_SCHEMA_VERSION {
         return Err(CodecError::ManifestShape(format!(
@@ -121,7 +122,7 @@ pub fn parse_manifest(text: &str) -> Result<Manifest> {
     let codecs = obj
         .get("codecs")
         .and_then(|v| v.as_array())
-        .ok_or_else(|| CodecError::ManifestShape("'codecs' dizisi yok".into()))?;
+        .ok_or_else(|| CodecError::ManifestShape(tr("'codecs' dizisi yok", "the 'codecs' array is missing").into()))?;
 
     let mut manifest = Manifest {
         schema_version,
@@ -138,7 +139,7 @@ pub fn parse_manifest(text: &str) -> Result<Manifest> {
                 manifest.issues.push(ManifestIssue {
                     index,
                     id: raw_id,
-                    reason: format!("alanlar eksik veya hatalı: {e}"),
+                    reason: trf!("alanlar eksik veya hatalı: {e}", "missing or invalid fields: {e}"),
                 });
                 continue;
             }
@@ -157,7 +158,7 @@ pub fn parse_manifest(text: &str) -> Result<Manifest> {
             manifest.issues.push(ManifestIssue {
                 index,
                 id: Some(entry.id.clone()),
-                reason: "yinelenen id".into(),
+                reason: tr("yinelenen id", "duplicate id").into(),
             });
             continue;
         }
@@ -180,38 +181,38 @@ pub fn load_manifest(path: &Path) -> Result<Manifest> {
 /// Tek girdiyi doğrular; `sha256` alanını küçük harfe normalize eder.
 fn validate_entry(entry: &mut CodecEntry) -> std::result::Result<(), String> {
     if entry.id.is_empty() || entry.id.len() > 64 {
-        return Err("id boş veya 64 karakterden uzun".into());
+        return Err(tr("id boş veya 64 karakterden uzun", "id is empty or longer than 64 characters").into());
     }
     if !entry
         .id
         .chars()
         .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_')
     {
-        return Err("id yalnızca a-z, 0-9, '-' ve '_' içerebilir".into());
+        return Err(tr("id yalnızca a-z, 0-9, '-' ve '_' içerebilir", "id may only contain a-z, 0-9, '-' and '_'").into());
     }
     if entry.name.trim().is_empty() {
-        return Err("ad boş".into());
+        return Err(tr("ad boş", "name is empty").into());
     }
     if entry.version.trim().is_empty() {
-        return Err("sürüm boş".into());
+        return Err(tr("sürüm boş", "version is empty").into());
     }
 
     let url = reqwest::Url::parse(&entry.download_url)
-        .map_err(|e| format!("download_url geçersiz: {e}"))?;
+        .map_err(|e| trf!("download_url geçersiz: {e}", "invalid download_url: {e}"))?;
     if url.scheme() != "https" || url.host_str().is_none() {
-        return Err("download_url yalnızca https olmalı".into());
+        return Err(tr("download_url yalnızca https olmalı", "download_url must use https").into());
     }
 
     if !entry.sha256.is_empty() {
         let normalized = entry.sha256.trim().to_ascii_lowercase();
         if normalized.len() != 64 || !normalized.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return Err("sha256 64 karakterlik hex olmalı (veya boş bırakılmalı)".into());
+            return Err(tr("sha256 64 karakterlik hex olmalı (veya boş bırakılmalı)", "sha256 must be 64 hex characters (or left empty)").into());
         }
         entry.sha256 = normalized;
     }
 
     if entry.silent_args.iter().any(|a| a.contains('\0')) {
-        return Err("silent_args NUL karakteri içeremez".into());
+        return Err(tr("silent_args NUL karakteri içeremez", "silent_args cannot contain NUL characters").into());
     }
     Ok(())
 }

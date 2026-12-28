@@ -3,6 +3,7 @@
 //! Dosyanın tamamı okunmaz; yalnızca MZ + `e_lfanew` + PE imzası + COFF
 //! başlığı kadar veri okunur.
 
+use i18n::{tr, trf};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
@@ -58,13 +59,13 @@ pub struct PeInfo {
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum PeError {
-    #[error("dosya çok kısa veya başlık kesik")]
+    #[error("{}", tr("dosya çok kısa veya başlık kesik", "the file is too short or its header is truncated"))]
     Truncated,
-    #[error("MZ imzası yok (PE dosyası değil)")]
+    #[error("{}", tr("MZ imzası yok (PE dosyası değil)", "no MZ signature (not a PE file)"))]
     NotMz,
-    #[error("PE imzası geçersiz")]
+    #[error("{}", tr("PE imzası geçersiz", "invalid PE signature"))]
     BadPeSignature,
-    #[error("desteklenmeyen COFF makine tipi 0x{0:04x}")]
+    #[error("{}", trf!("desteklenmeyen COFF makine tipi 0x{:04x}", "unsupported COFF machine type 0x{:04x}", .0))]
     UnsupportedMachine(u16),
 }
 

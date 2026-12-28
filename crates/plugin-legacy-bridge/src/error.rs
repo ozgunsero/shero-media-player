@@ -1,5 +1,6 @@
 //! Crate genelinde ortak hata tipi.
 
+use i18n::trf;
 use std::path::PathBuf;
 
 use crate::arch::{PeArch, PeError};
@@ -8,43 +9,43 @@ use crate::script::ScriptKind;
 
 #[derive(Debug, thiserror::Error)]
 pub enum BridgeError {
-    #[error("I/O hatası: {0}")]
+    #[error("{}", trf!("I/O hatası: {}", "I/O error: {}", .0))]
     Io(#[from] std::io::Error),
 
-    #[error("JSON hatası: {0}")]
+    #[error("{}", trf!("JSON hatası: {}", "JSON error: {}", .0))]
     Json(#[from] serde_json::Error),
 
-    #[error("PE başlığı okunamadı: {0}")]
+    #[error("{}", trf!("PE başlığı okunamadı: {}", "could not read the PE header: {}", .0))]
     Pe(#[from] PeError),
 
-    #[error("DLL bulunamadı: {0}")]
+    #[error("{}", trf!("DLL bulunamadı: {}", "DLL not found: {}", .0.display()))]
     DllNotFound(PathBuf),
 
-    #[error("bit yüksekliği uyumsuz: modül {module:?}, host {host:?}")]
+    #[error("{}", trf!("bit yüksekliği uyumsuz: modül {:?}, host {:?}", "bitness mismatch: module {:?}, host {:?}", .module, .host))]
     ArchMismatch { module: PeArch, host: PeArch },
 
-    #[error("{0:?} mimarisi için bridge-host bulunamadı")]
+    #[error("{}", trf!("{:?} mimarisi için bridge-host bulunamadı", "no bridge-host found for the {:?} architecture", .0))]
     HostMissing(PeArch),
 
-    #[error("DLL yüklenemedi: {0}")]
+    #[error("{}", trf!("DLL yüklenemedi: {}", "could not load the DLL: {}", .0))]
     LoadFailed(String),
 
-    #[error("bilinmeyen modül kimliği: {0}")]
+    #[error("{}", trf!("bilinmeyen modül kimliği: {}", "unknown module id: {}", .0))]
     UnknownModule(u32),
 
-    #[error("IPC protokol hatası: {0}")]
+    #[error("{}", trf!("IPC protokol hatası: {}", "IPC protocol error: {}", .0))]
     Protocol(String),
 
-    #[error("bridge-host hatası ({code:?}): {message}")]
+    #[error("{}", trf!("bridge-host hatası ({:?}): {}", "bridge-host error ({:?}): {}", .code, .message))]
     Remote { code: ErrorCode, message: String },
 
-    #[error("desteklenmiyor: {0}")]
+    #[error("{}", trf!("desteklenmiyor: {}", "not supported: {}", .0))]
     Unsupported(String),
 
-    #[error("geçersiz profil: {0}")]
+    #[error("{}", trf!("geçersiz profil: {}", "invalid profile: {}", .0))]
     InvalidProfile(String),
 
-    #[error("{0:?} betik motoru bulunamadı")]
+    #[error("{}", trf!("{:?} betik motoru bulunamadı", "{:?} script engine not found", .0))]
     EngineNotFound(ScriptKind),
 }
 
