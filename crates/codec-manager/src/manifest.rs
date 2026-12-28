@@ -27,6 +27,8 @@ pub enum InstallerKind {
     Exe,
     /// Windows Installer paketi (`.msi`); `msiexec /i` ile çalıştırılır.
     Msi,
+    /// DirectShow filtresi içeren arşiv (`.zip`); `filters` modülü açıp kaydeder.
+    Zip,
 }
 
 impl InstallerKind {
@@ -35,6 +37,7 @@ impl InstallerKind {
         match self {
             InstallerKind::Exe => "exe",
             InstallerKind::Msi => "msi",
+            InstallerKind::Zip => "zip",
         }
     }
 }
@@ -250,7 +253,7 @@ mod tests {
 
     #[test]
     fn invalid_entries_are_skipped_and_reported() {
-        let bad_json_field = r#"{ "id": "x1", "name": "n", "version": "1", "download_url": "https://e.com/a", "installer": "zip" }"#;
+        let bad_json_field = r#"{ "id": "x1", "name": "n", "version": "1", "download_url": "https://e.com/a", "installer": "rar" }"#;
         let bad_url = r#"{ "id": "x2", "name": "n", "version": "1", "download_url": "http://e.com/a", "installer": "exe" }"#;
         let bad_sha = r#"{ "id": "x3", "name": "n", "version": "1", "download_url": "https://e.com/a", "installer": "msi", "sha256": "zz" }"#;
         let bad_id = r#"{ "id": "Bad Id!", "name": "n", "version": "1", "download_url": "https://e.com/a", "installer": "exe" }"#;
@@ -312,14 +315,5 @@ mod tests {
 
         let missing = dir.path().join("yok.json");
         assert!(matches!(load_manifest(&missing), Err(CodecError::ManifestIo { .. })));
-    }
-
-    #[test]
-    fn bundled_example_manifest_parses_and_is_not_downloadable() {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("codecs_manifest.json");
-        let m = load_manifest(&path).expect("örnek manifest geçerli olmalı");
-        assert!(!m.entries.is_empty());
-        assert!(m.entries.iter().all(|e| !e.is_downloadable()));
-        assert!(m.entries.iter().all(|e| e.download_url.contains("PLACEHOLDER")));
     }
 }

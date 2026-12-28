@@ -52,11 +52,13 @@ pub struct GeneralSettings {
     pub start_maximized: bool,
     /// Yeni dosya açıldığında oynatma listesine ekle.
     pub add_to_playlist_on_open: bool,
+    /// Açılışta GitHub'da yeni sürüm var mı diye bak.
+    pub check_updates: bool,
 }
 
 impl Default for GeneralSettings {
     fn default() -> Self {
-        Self { language: i18n::Language::default(), resume_playback: true, start_maximized: false, add_to_playlist_on_open: true }
+        Self { language: i18n::Language::default(), resume_playback: true, start_maximized: false, add_to_playlist_on_open: true, check_updates: true }
     }
 }
 

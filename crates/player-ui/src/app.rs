@@ -86,6 +86,9 @@ pub struct ShApp {
     pub(crate) plugins_window: bool,
     pub(crate) codecs_window: bool,
     pub(crate) codec: CodecController,
+    pub(crate) update: crate::update::UpdateController,
+    /// Codec penceresi ilk karesinde öne getirilsin mi?
+    focus_codecs: bool,
     pub(crate) plugins: PluginsController,
     pub(crate) logo: Option<eframe::egui::TextureHandle>,
     /// Ses tekerleğinin henüz tam yüzdeye ulaşmamış kısmı.
@@ -135,12 +138,13 @@ impl ShApp {
             fullscreen: false,
         };
         let config_dir = config_path.parent().map(PathBuf::from).unwrap_or_else(crate::config::app_config_dir);
-        let mut codec = CodecController::new(codec_manager::default_cache_dir());
-        codec.autoload_default_manifest(&config_dir);
+        let codec = CodecController::new(codec_manager::default_cache_dir());
         let bridge = host_bridge::new_handle();
         let plugins = PluginsController::new(&config_dir, bridge.clone());
         Self {
             codec,
+            update: Default::default(),
+            focus_codecs: false,
             plugins,
             logo: None,
             wheel_rest: 0.0,
@@ -184,6 +188,22 @@ impl ShApp {
             url_input: None,
             plugins_window: false,
             codecs_window: false,
+        }
+    }
+
+    /// Uygulama gerçekten açılırken bir kez çağrılır: sürüm denetimi ve kurulumdan
+    /// sonraki ilk açılışta codec'lerin hazırlanması.
+    pub fn on_launch(&mut self) {
+        if self.config.general.check_updates {
+            self.update.check();
+        }
+        let exe_dir = std::env::current_exe().ok().and_then(|exe| Some(exe.parent()?.to_path_buf()));
+        if let (Some(exe_dir), Some(data_dir)) = (exe_dir, self.config_path.parent()) {
+            if crate::update::take_first_run(&exe_dir, data_dir) {
+                self.codec.prepare_all = true;
+                self.codecs_window = true;
+                self.focus_codecs = true;
+            }
         }
     }
 
@@ -1261,12 +1281,16 @@ impl ShApp {
         if self.codecs_window {
             let mut open = true;
             let tokens = *tokens;
+            let focus = std::mem::take(&mut self.focus_codecs);
             ctx.show_viewport_immediate(
                 ViewportId::from_hash_of("shero_codecs_window"),
                 with_optional_icon(ViewportBuilder::default().with_title(tr("Codec Yöneticisi — Shero Media Player", "Codec Manager — Shero Media Player")).with_inner_size([760.0, 520.0]), self.app_icon.clone()),
                 |ui, _class| {
                     if ui.ctx().input(|i| i.viewport().close_requested()) {
                         open = false;
+                    }
+                    if focus {
+                        ui.ctx().send_viewport_cmd(egui::ViewportCommand::Focus);
                     }
                     egui::CentralPanel::default().show(ui, |ui| crate::codecs::show_panel(ui, &tokens, &mut self.codec));
                 },
@@ -1340,6 +1364,9 @@ impl eframe::App for ShApp {
         }
         self.sync_plugins(&ctx);
         self.codec.poll();
+        if let Some(version) = self.update.poll() {
+            self.set_status(trf!("Yeni sürüm var: {version}. Ayarlar > Genel bölümünden kurabilirsiniz.", "New version available: {version}. You can install it from Settings > General."), false);
+        }
         if self.player.loaded && !self.player.paused {
             ctx.request_repaint_after(Duration::from_millis(100));
         }

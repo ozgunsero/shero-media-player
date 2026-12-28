@@ -8,6 +8,8 @@ pub mod about;
 pub mod app;
 pub mod codecs;
 pub mod config;
+#[cfg(windows)]
+pub mod default_apps;
 pub mod eq;
 pub mod host_bridge;
 pub mod icons;
@@ -22,6 +24,7 @@ pub mod settings_catalog;
 pub mod shortcuts;
 pub mod subtitles;
 pub mod theme;
+pub mod update;
 
 use i18n::trf;
 pub use app::{ShApp, APP_TITLE};
@@ -101,6 +104,7 @@ pub fn run_with(options: RunOptions) -> eframe::Result {
             if let Some(path) = initial {
                 app.open_initial(&path);
             }
+            app.on_launch();
             Ok(Box::new(app))
         }),
     )

@@ -59,34 +59,56 @@ pub fn format_hex_color(rgb: [u8; 3]) -> String {
     format!("#{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2])
 }
 
-/// Ayar satırı: etiket, (gerekiyorsa) yeniden başlatma rozeti, sağda kontrol.
+/// İçerik sütununun en büyük genişliği; etiket ile denetim birbirinden kopmasın.
+const CONTENT_WIDTH: f32 = 640.0;
+const ROW_HEIGHT: f32 = 34.0;
+
+/// Ayar satırı: üstte ince çizgi, solda etiket (gerekiyorsa yeniden başlatma notu), sağda denetim.
 fn setting_row(ui: &mut egui::Ui, tokens: &ThemeTokens, label: &str, restart: bool, body: impl FnOnce(&mut egui::Ui)) {
+    row_line(ui, tokens);
     ui.horizontal(|ui| {
+        ui.set_min_height(ROW_HEIGHT);
         ui.label(RichText::new(label).color(tokens.text_primary));
         if restart {
-            ui.label(
-                RichText::new(tr(" Yeniden başlatma gerekir ", " Restart required "))
-                    .small()
-                    .background_color(tokens.warning.gamma_multiply(0.25))
-                    .color(tokens.warning),
-            );
+            ui.label(RichText::new(tr("Yeniden başlatınca uygulanır", "Applies after a restart")).small().color(tokens.warning));
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| body(ui));
     });
-    ui.add_space(4.0);
+}
+
+fn row_line(ui: &mut egui::Ui, tokens: &ThemeTokens) {
+    ui.painter().hline(ui.max_rect().x_range(), ui.cursor().top(), egui::Stroke::new(1.0, tokens.border));
+}
+
+/// Açma/kapama satırı.
+fn check_row(ui: &mut egui::Ui, tokens: &ThemeTokens, label: &str, value: &mut bool) {
+    setting_row(ui, tokens, label, false, |ui| {
+        // İşaretli kutu vurgu renginde dolu, işaretsiz kutu boş ve çerçeveli.
+        ui.spacing_mut().icon_width = 18.0;
+        ui.spacing_mut().icon_width_inner = 11.0;
+        let on = *value;
+        let widgets = &mut ui.visuals_mut().widgets;
+        for state in [&mut widgets.inactive, &mut widgets.hovered] {
+            state.bg_fill = if on { tokens.accent } else { tokens.background };
+            state.bg_stroke = egui::Stroke::new(1.0, if on { tokens.accent } else { tokens.slider_track });
+            state.fg_stroke = egui::Stroke::new(2.0, tokens.accent_text);
+        }
+        widgets.hovered.bg_stroke = egui::Stroke::new(2.0, tokens.text_primary);
+        let response = ui.add(egui::Checkbox::without_text(value));
+        // Ekran okuyucu kutunun neyi açtığını söylesin.
+        response.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, *value, label));
+    });
 }
 
 /// Çerçeveli renk kutusu; beyaz renk açık temada da seçilebilsin.
 fn color_button(ui: &mut egui::Ui, tokens: &ThemeTokens, rgb: &mut [u8; 3]) -> bool {
-    egui::Frame::new()
-        .stroke(egui::Stroke::new(1.0, tokens.text_secondary))
-        .corner_radius(egui::CornerRadius::same(4))
-        .show(ui, |ui| ui.color_edit_button_srgb(rgb).changed())
-        .inner
+    let response = ui.color_edit_button_srgb(rgb);
+    ui.painter().rect_stroke(response.rect, 4.0, egui::Stroke::new(1.0, tokens.text_secondary), egui::StrokeKind::Outside);
+    response.changed()
 }
 
-/// Kart: başlık + satırlar. Hiçbir satırı aramayla eşleşmiyorsa kart gizlenir.
-fn card(
+/// Bölüm: başlık + satırlar. Hiçbir satırı aramayla eşleşmiyorsa gizlenir.
+fn section(
     ui: &mut egui::Ui,
     tokens: &ThemeTokens,
     title: &str,
@@ -97,18 +119,12 @@ fn card(
     if !ids.iter().any(|id| show(id)) {
         return;
     }
-    egui::Frame::new()
-        .fill(tokens.surface)
-        .stroke(egui::Stroke::new(1.0, tokens.border))
-        .corner_radius(egui::CornerRadius::same(8))
-        .inner_margin(egui::Margin::same(12))
-        .show(ui, |ui| {
-            ui.set_min_width(ui.available_width());
-            ui.label(RichText::new(title).strong().size(15.0).color(tokens.text_primary));
-            ui.add_space(6.0);
-            add(ui);
-        });
-    ui.add_space(10.0);
+    ui.label(RichText::new(title).strong().size(15.0).color(tokens.text_primary));
+    ui.scope(|ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        add(ui);
+    });
+    ui.add_space(24.0);
 }
 
 impl ShApp {
@@ -135,50 +151,59 @@ impl ShApp {
             .default_size([960.0, 640.0])
             .min_size([640.0, 400.0])
             .resizable(true)
+            .collapsible(false)
             .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(tr("Ara:", "Search:")).color(tokens.text_secondary));
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.settings_query)
-                            .hint_text(tr("Ayarlarda ara (ör. altyazı, hwdec, tema)", "Search settings (e.g. subtitle, hwdec, theme)"))
-                            .desired_width(380.0),
-                    );
-                });
-                ui.separator();
-
                 let searching = !self.settings_query.trim().is_empty();
                 let matched: HashSet<&'static str> = settings_catalog::search(&self.settings_query).iter().map(|e| e.id).collect();
                 let show = move |id: &str| !searching || matched.contains(id);
 
-                egui::Panel::left("settings_nav").default_size(210.0).resizable(false).show(ui, |ui| {
+                egui::Panel::left("settings_nav").default_size(210.0).resizable(false).show_separator_line(false).frame(egui::Frame::new().inner_margin(8)).show(ui, |ui| {
+                    ui.add(egui::TextEdit::singleline(&mut self.settings_query).hint_text(tr("Ayarlarda ara", "Search settings")).desired_width(f32::INFINITY).margin(egui::Margin::symmetric(8, 6)));
+                    ui.add_space(8.0);
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    // Menü satırları düz durur; yalnızca seçili ve üzerine gelinen satır dolar.
+                    let widgets = &mut ui.visuals_mut().widgets;
+                    widgets.inactive.weak_bg_fill = egui::Color32::TRANSPARENT;
+                    widgets.inactive.bg_stroke = egui::Stroke::NONE;
+                    widgets.noninteractive.weak_bg_fill = egui::Color32::TRANSPARENT;
+                    widgets.noninteractive.bg_stroke = egui::Stroke::NONE;
+                    let width = ui.available_width();
                     for cat in Category::ALL {
                         let has_hits = !searching || settings_catalog::entries_in(cat).any(|e| show(e.id));
-                        let selected = self.settings_category == cat;
+                        let selected = !searching && self.settings_category == cat;
                         let text = cat.label().get();
                         ui.add_enabled_ui(has_hits, |ui| {
-                            if ui.add(egui::Button::new((category_icon(cat).image(ui, 28.0), text)).selected(selected).min_size([190.0, 36.0].into())).clicked() {
+                            if ui.add(egui::Button::new((category_icon(cat).image(ui, 24.0), text)).selected(selected).min_size([width, 36.0].into())).clicked() {
                                 self.settings_category = cat;
+                                self.settings_query.clear();
                             }
                         });
                     }
                 });
 
-                egui::CentralPanel::default().show(ui, |ui| {
+                egui::CentralPanel::default().frame(egui::Frame::new().fill(tokens.background).inner_margin(egui::Margin::symmetric(24, 16))).show(ui, |ui| {
                     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                        ui.set_max_width(CONTENT_WIDTH.min(ui.available_width() - 12.0));
                         if searching {
                             let total = settings_catalog::search(&self.settings_query).len();
-                            ui.label(RichText::new(trf!("{total} sonuç", "Results: {total}")).color(tokens.text_secondary));
-                            ui.add_space(6.0);
+                            let text = if total == 0 {
+                                tr("Eşleşen ayar yok. Daha kısa bir sözcük deneyin.", "No matching settings. Try a shorter word.").to_string()
+                            } else {
+                                trf!("{total} sonuç", "Results: {total}")
+                            };
+                            ui.label(RichText::new(text).color(tokens.text_secondary));
+                            ui.add_space(16.0);
                             for cat in Category::ALL {
                                 if settings_catalog::entries_in(cat).any(|e| show(e.id)) {
-                                    ui.label(RichText::new(cat.label().get()).strong().color(tokens.accent));
+                                    ui.heading(RichText::new(cat.label().get()).color(tokens.text_primary));
+                                    ui.add_space(8.0);
                                     self.render_category(ui, cat, &show, &tokens);
                                 }
                             }
                         } else {
                             let cat = self.settings_category;
                             ui.heading(RichText::new(cat.label().get()).color(tokens.text_primary));
-                            ui.add_space(8.0);
+                            ui.add_space(16.0);
                             self.render_category(ui, cat, &show, &tokens);
                         }
                     });
@@ -190,52 +215,77 @@ impl ShApp {
     fn render_category(&mut self, ui: &mut egui::Ui, cat: Category, show: &dyn Fn(&str) -> bool, tokens: &ThemeTokens) {
         match cat {
             Category::General => {
-                self.general_cards(ui, show, tokens);
-                self.config_io_cards(ui, show, tokens);
+                self.general_sections(ui, show, tokens);
+                self.update_section(ui, show, tokens);
+                self.config_io_sections(ui, show, tokens);
             }
-            Category::Appearance => self.appearance_cards(ui, show, tokens),
-            Category::Playback => self.playback_cards(ui, show, tokens),
-            Category::Audio => self.audio_cards(ui, show, tokens),
-            Category::Subtitle => self.subtitle_cards(ui, show, tokens),
-            Category::Plugins => self.plugin_cards(ui, show, tokens),
-            Category::Codecs => self.codec_cards(ui, show, tokens),
-            Category::Shortcuts => self.shortcut_cards(ui, show, tokens),
-            Category::Advanced => self.advanced_cards(ui, show, tokens),
+            Category::Appearance => self.appearance_sections(ui, show, tokens),
+            Category::Playback => self.playback_sections(ui, show, tokens),
+            Category::Audio => self.audio_sections(ui, show, tokens),
+            Category::Subtitle => self.subtitle_sections(ui, show, tokens),
+            Category::Plugins => self.plugin_sections(ui, show, tokens),
+            Category::Codecs => self.codec_sections(ui, show, tokens),
+            Category::Shortcuts => self.shortcut_sections(ui, show, tokens),
+            Category::Advanced => self.advanced_sections(ui, show, tokens),
         }
         ui.add_space(8.0);
     }
 
-    fn general_cards(&mut self, ui: &mut egui::Ui, show: &dyn Fn(&str) -> bool, tokens: &ThemeTokens) {
-        card(ui, tokens, LANGUAGE_TITLE, &["language"], show, |ui| {
+    fn general_sections(&mut self, ui: &mut egui::Ui, show: &dyn Fn(&str) -> bool, tokens: &ThemeTokens) {
+        section(ui, tokens, LANGUAGE_TITLE, &["language"], show, |ui| {
             setting_row(ui, tokens, tr("Arayüz dili", "Interface language"), false, |ui| {
                 for language in Language::ALL.into_iter().rev() {
                     ui.radio_value(&mut self.config.general.language, language, language.label());
                 }
             });
         });
-        card(ui, tokens, tr("Oynatma", "Playback"), &["resume", "start_maximized", "add_on_open"], show, |ui| {
+        section(ui, tokens, tr("Oynatma", "Playback"), &["resume", "start_maximized", "add_on_open", "default_apps"], show, |ui| {
             if show("resume") {
-                setting_row(ui, tokens, tr("Son kalınan yerden devam et", "Resume where you left off"), false, |ui| {
-                    ui.checkbox(&mut self.config.general.resume_playback, "");
-                });
+                check_row(ui, tokens, tr("Son kalınan yerden devam et", "Resume where you left off"), &mut self.config.general.resume_playback);
             }
             if show("start_maximized") {
-                setting_row(ui, tokens, tr("Pencere açılışta büyütülmüş (sonraki açılış)", "Start maximized (from the next start)"), false, |ui| {
-                    ui.checkbox(&mut self.config.general.start_maximized, "");
-                });
+                check_row(ui, tokens, tr("Pencereyi büyütülmüş aç", "Start maximized"), &mut self.config.general.start_maximized);
             }
             if show("add_on_open") {
-                setting_row(ui, tokens, tr("Açılan dosyayı oynatma listesine ekle", "Add opened files to the playlist"), false, |ui| {
-                    ui.checkbox(&mut self.config.general.add_to_playlist_on_open, "");
+                check_row(ui, tokens, tr("Açılan dosyayı oynatma listesine ekle", "Add opened files to the playlist"), &mut self.config.general.add_to_playlist_on_open);
+            }
+            #[cfg(windows)]
+            if show("default_apps") {
+                setting_row(ui, tokens, tr("Video ve müzikleri Shero ile aç", "Open videos and music with Shero"), false, |ui| {
+                    let hint = tr("Shero'yu Windows'un varsayılan uygulamalar listesine ekler ve seçim sayfasını açar.", "Adds Shero to the Windows default apps list and opens the selection page.");
+                    if ui.button(tr("Windows'ta seç…", "Choose in Windows…")).on_hover_text(hint).clicked() {
+                        if let Err(e) = crate::default_apps::choose_in_windows() {
+                            self.set_status(trf!("Varsayılan uygulamalar açılamadı: {e}", "Could not open default apps: {e}"), true);
+                        }
+                    }
                 });
             }
         });
     }
 
-    fn config_io_cards(&mut self, ui: &mut egui::Ui, show: &dyn Fn(&str) -> bool, tokens: &ThemeTokens) {
-        card(ui, tokens, tr("Yapılandırma", "Configuration"), &["config_io", "reset"], show, |ui| {
+    fn update_section(&mut self, ui: &mut egui::Ui, show: &dyn Fn(&str) -> bool, tokens: &ThemeTokens) {
+        let mut quit = false;
+        section(ui, tokens, tr("Sürüm güncelleme", "Software update"), &["update", "check_updates"], show, |ui| {
+            if show("update") {
+                row_line(ui, tokens);
+                ui.add_space(6.0);
+                quit = crate::update::show_row(ui, tokens, &mut self.update, &codec_manager::default_cache_dir());
+                ui.add_space(6.0);
+            }
+            if show("check_updates") {
+                check_row(ui, tokens, tr("Açılışta güncellemeleri denetle", "Check for updates at startup"), &mut self.config.general.check_updates);
+            }
+        });
+        if quit {
+            // Kurulum, açık uygulamanın dosyalarını değiştiremez.
+            ui.ctx().send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Close);
+        }
+    }
+
+    fn config_io_sections(&mut self, ui: &mut egui::Ui, show: &dyn Fn(&str) -> bool, tokens: &ThemeTokens) {
+        section(ui, tokens, tr("Yapılandırma", "Configuration"), &["config_io", "reset"], show, |ui| {
             if show("config_io") {
-                setting_row(ui, tokens, tr("Ayarları dosyaya aktar / dosyadan al", "Export settings to a file / import from a file"), false, |ui| {
+                setting_row(ui, tokens, tr("Ayarları yedekle ya da geri yükle", "Back up or restore settings"), false, |ui| {
                     let dialog = || rfd::FileDialog::new().add_filter("TOML", &["toml"]);
                     if ui.button(Icon::Import.with(ui, tr("İçe aktar…", "Import…"))).clicked() {
                         if let Some(path) = dialog().pick_file() {
@@ -284,10 +334,10 @@ impl ShApp {
         });
     }
 
-    fn appearance_cards(&mut self, ui: &mut egui::Ui, show: &dyn Fn(&str) -> bool, tokens: &ThemeTokens) {
-        card(ui, tokens, tr("Tema", "Theme"), &["theme", "accent", "ui_scale", "letterbox", "show_playlist", "always_on_top"], show, |ui| {
+    fn appearance_sections(&mut self, ui: &mut egui::Ui, show: &dyn Fn(&str) -> bool, tokens: &ThemeTokens) {
+        section(ui, tokens, tr("Tema", "Theme"), &["theme", "accent", "ui_scale", "letterbox", "show_playlist", "always_on_top"], show, |ui| {
             if show("theme") {
-                setting_row(ui, tokens, tr("Tema (anında uygulanır)", "Theme (applied immediately)"), false, |ui| {
+                setting_row(ui, tokens, tr("Renk teması", "Color theme"), false, |ui| {
                     for choice in ThemeChoice::ALL.iter().rev() {
                         let selected = self.config.appearance.theme == *choice;
                         if ui.add(egui::Button::new(theme_icon(*choice).with(ui, choice.label())).selected(selected)).clicked() {
@@ -328,20 +378,16 @@ impl ShApp {
                 });
             }
             if show("show_playlist") {
-                setting_row(ui, tokens, tr("Oynatma listesini göster", "Show playlist"), false, |ui| {
-                    ui.checkbox(&mut self.config.appearance.show_playlist, "");
-                });
+                check_row(ui, tokens, tr("Oynatma listesini göster", "Show playlist"), &mut self.config.appearance.show_playlist);
             }
             if show("always_on_top") {
-                setting_row(ui, tokens, tr("Her zaman üstte", "Always on top"), false, |ui| {
-                    ui.checkbox(&mut self.config.appearance.always_on_top, "");
-                });
+                check_row(ui, tokens, tr("Her zaman üstte", "Always on top"), &mut self.config.appearance.always_on_top);
             }
         });
     }
 
-    fn playback_cards(&mut self, ui: &mut egui::Ui, show: &dyn Fn(&str) -> bool, tokens: &ThemeTokens) {
-        card(
+    fn playback_sections(&mut self, ui: &mut egui::Ui, show: &dyn Fn(&str) -> bool, tokens: &ThemeTokens) {
+        section(
             ui,
             tokens,
             tr("Donanım & Video", "Hardware & Video"),
@@ -373,7 +419,7 @@ impl ShApp {
                 }
             },
         );
-        card(ui, tokens, tr("GLSL gölgelendiriciler", "GLSL shaders"), &["glsl"], show, |ui| {
+        section(ui, tokens, tr("GLSL gölgelendiriciler", "GLSL shaders"), &["glsl"], show, |ui| {
             let list = &mut self.config.playback.glsl_shaders;
             let (mut remove, mut up) = (None, None);
             for (i, path) in list.iter().enumerate() {
@@ -393,8 +439,11 @@ impl ShApp {
             if let Some(i) = remove {
                 list.remove(i);
             }
+            row_line(ui, tokens);
+            ui.add_space(8.0);
             if list.is_empty() {
                 ui.label(RichText::new(tr("Etkin gölgelendirici yok.", "No active shaders.")).color(tokens.text_secondary));
+                ui.add_space(8.0);
             }
             if ui.button(Icon::Add.with(ui, tr("Ekle…", "Add…"))).clicked() {
                 for path in rfd::FileDialog::new().add_filter("GLSL", &["glsl", "hook"]).pick_files().unwrap_or_default() {
@@ -405,7 +454,7 @@ impl ShApp {
                 }
             }
         });
-        card(
+        section(
             ui,
             tokens,
             tr("Ekran görüntüsü & Senkron", "Screenshots & Sync"),
@@ -442,10 +491,10 @@ impl ShApp {
         );
     }
 
-    fn audio_cards(&mut self, ui: &mut egui::Ui, show: &dyn Fn(&str) -> bool, tokens: &ThemeTokens) {
-        card(ui, tokens, tr("Ses", "Audio"), &["volume", "audio_device", "normalize"], show, |ui| {
+    fn audio_sections(&mut self, ui: &mut egui::Ui, show: &dyn Fn(&str) -> bool, tokens: &ThemeTokens) {
+        section(ui, tokens, tr("Ses", "Audio"), &["volume", "audio_device", "normalize"], show, |ui| {
             if show("audio_device") {
-                setting_row(ui, tokens, tr("Ses çıkış cihazı (anında)", "Audio output device (applied immediately)"), false, |ui| {
+                setting_row(ui, tokens, tr("Ses çıkış cihazı", "Audio output device"), false, |ui| {
                     let devices = self.player_ref.as_ref().map(|p| p.audio_devices()).unwrap_or_default();
                     let current = self.config.audio.device.clone();
                     let shown = if current == "auto" {
@@ -473,20 +522,16 @@ impl ShApp {
                 });
             }
             if show("normalize") {
-                setting_row(ui, tokens, tr("Ses seviyesini dengele", "Normalize volume"), false, |ui| {
-                    ui.checkbox(&mut self.config.audio.normalize, "");
-                });
+                check_row(ui, tokens, tr("Ses seviyesini dengele", "Normalize volume"), &mut self.config.audio.normalize);
             }
         });
 
-        card(ui, tokens, tr("10 Bant Ekolayzır", "10-Band Equalizer"), &["eq_enabled", "eq_preamp", "eq_night", "eq_bands", "eq_presets"], show, |ui| {
+        section(ui, tokens, tr("10 Bant Ekolayzır", "10-Band Equalizer"), &["eq_enabled", "eq_preamp", "eq_night", "eq_bands", "eq_presets"], show, |ui| {
             if show("eq_enabled") {
-                setting_row(ui, tokens, tr("Ekolayzır açık (kapalıysa bypass)", "Equalizer on (bypassed when off)"), false, |ui| {
-                    ui.checkbox(&mut self.config.audio.eq_enabled, "");
-                });
+                check_row(ui, tokens, tr("Ekolayzırı kullan", "Use the equalizer"), &mut self.config.audio.eq_enabled);
             }
             if show("eq_preamp") {
-                setting_row(ui, tokens, tr("Ön amfi (preamp, dB)", "Preamp (dB)"), false, |ui| {
+                setting_row(ui, tokens, tr("Ön yükseltme", "Preamp"), false, |ui| {
                     let mut p = self.config.audio.preamp_db;
                     if ui.add(egui::Slider::new(&mut p, GAIN_MIN_DB..=GAIN_MAX_DB).suffix(" dB")).changed() {
                         self.config.audio.preamp_db = eq::clamp_gain(p);
@@ -494,7 +539,7 @@ impl ShApp {
                 });
             }
             if show("eq_presets") {
-                setting_row(ui, tokens, tr("Hazır preset", "Preset"), false, |ui| {
+                setting_row(ui, tokens, tr("Hazır ayar", "Preset"), false, |ui| {
                     let names: Vec<String> = self.presets.all().into_iter().map(|p| p.name).collect();
                     egui::ComboBox::from_id_salt("eq_preset_combo")
                         .selected_text(eq::preset_label(&self.config.audio.eq_preset))
@@ -508,10 +553,10 @@ impl ShApp {
                             }
                         });
                 });
-                setting_row(ui, tokens, tr("Mevcut ayarı preset olarak kaydet / sil", "Save current settings as a preset / delete"), false, |ui| {
+                setting_row(ui, tokens, tr("Bu ayarı sakla", "Save these settings"), false, |ui| {
                     let draft_id = ui.scope_id().with("preset_draft");
                     let mut draft: String = ui.data_mut(|d| d.get_temp(draft_id).unwrap_or_default());
-                    ui.add(egui::TextEdit::singleline(&mut draft).desired_width(140.0).hint_text(tr("Preset adı", "Preset name")));
+                    ui.add(egui::TextEdit::singleline(&mut draft).desired_width(140.0).hint_text(tr("Ayar adı", "Preset name")));
                     ui.data_mut(|d| d.insert_temp(draft_id, draft.clone()));
                     if ui.button(Icon::Save.with(ui, tr("Kaydet", "Save"))).clicked() {
                         let name = draft.trim().to_string();
@@ -521,7 +566,7 @@ impl ShApp {
                         match res.and_then(|_| self.presets.save(&self.presets_path)) {
                             Ok(()) => {
                                 self.config.audio.eq_preset = name.clone();
-                                self.set_status(trf!("Preset kaydedildi: {name}", "Preset saved: {name}"), false);
+                                self.set_status(trf!("Hazır ayar kaydedildi: {name}", "Preset saved: {name}"), false);
                             }
                             Err(e) => self.set_status(e.to_string(), true),
                         }
@@ -532,7 +577,7 @@ impl ShApp {
                         match self.presets.remove(&current).and_then(|_| self.presets.save(&self.presets_path)) {
                             Ok(()) => {
                                 self.config.audio.eq_preset = "Flat".into();
-                                self.set_status(trf!("Preset silindi: {current}", "Preset deleted: {current}"), false);
+                                self.set_status(trf!("Hazır ayar silindi: {current}", "Preset deleted: {current}"), false);
                             }
                             Err(e) => self.set_status(e.to_string(), true),
                         }
@@ -540,14 +585,15 @@ impl ShApp {
                 });
             }
             if show("eq_night") {
-                setting_row(ui, tokens, tr("Gece modu (dinamik sıkıştırma)", "Night mode (dynamic compression)"), false, |ui| {
-                    ui.checkbox(&mut self.config.audio.night_mode, "");
-                });
+                check_row(ui, tokens, tr("Gece modu (yüksek sesleri kısar)", "Night mode (softens loud sounds)"), &mut self.config.audio.night_mode);
             }
             if show("eq_bands") {
+                row_line(ui, tokens);
+                ui.add_space(12.0);
                 ui.horizontal(|ui| {
                     for (i, freq) in BAND_FREQUENCIES_HZ.iter().enumerate() {
                         ui.vertical(|ui| {
+                            ui.spacing_mut().item_spacing.y = 4.0;
                             let mut g = self.config.audio.eq_bands[i];
                             if ui
                                 .add(egui::Slider::new(&mut g, GAIN_MIN_DB..=GAIN_MAX_DB).vertical().show_value(true))
@@ -565,20 +611,20 @@ impl ShApp {
         });
     }
 
-    fn subtitle_cards(&mut self, ui: &mut egui::Ui, show: &dyn Fn(&str) -> bool, tokens: &ThemeTokens) {
-        card(ui, tokens, tr("Görünüm", "Appearance"), &["sub_font", "sub_font_size", "sub_font_color", "sub_border"], show, |ui| {
+    fn subtitle_sections(&mut self, ui: &mut egui::Ui, show: &dyn Fn(&str) -> bool, tokens: &ThemeTokens) {
+        section(ui, tokens, tr("Görünüm", "Appearance"), &["sub_font", "sub_font_size", "sub_font_color", "sub_border"], show, |ui| {
             if show("sub_font") {
                 setting_row(ui, tokens, tr("Yazı tipi", "Font"), false, |ui| {
                     ui.add(egui::TextEdit::singleline(&mut self.config.subtitle.font).desired_width(200.0).hint_text(tr("Varsayılan (ör. Arial)", "Default (e.g. Arial)")));
                 });
             }
             if show("sub_font_size") {
-                setting_row(ui, tokens, tr("Font boyutu", "Font size"), false, |ui| {
+                setting_row(ui, tokens, tr("Yazı boyutu", "Font size"), false, |ui| {
                     ui.add(egui::DragValue::new(&mut self.config.subtitle.font_size).range(12..=120));
                 });
             }
             if show("sub_font_color") {
-                setting_row(ui, tokens, tr("Font rengi", "Font color"), false, |ui| {
+                setting_row(ui, tokens, tr("Yazı rengi", "Font color"), false, |ui| {
                     let mut rgb = parse_hex_color(&self.config.subtitle.font_color).unwrap_or([255, 255, 255]);
                     if color_button(ui, tokens, &mut rgb) {
                         self.config.subtitle.font_color = format_hex_color(rgb);
@@ -587,16 +633,12 @@ impl ShApp {
                 });
             }
             if show("sub_border") {
-                setting_row(ui, tokens, tr("Kenarlık (gölge/outline)", "Border (outline)"), false, |ui| {
-                    ui.checkbox(&mut self.config.subtitle.border, "");
-                });
+                check_row(ui, tokens, tr("Yazı kenarlığı", "Text outline"), &mut self.config.subtitle.border);
             }
         });
-        card(ui, tokens, tr("Dil & Dosya", "Language & Files"), &["sub_secondary", "sub_encoding", "sub_auto_scan", "sub_delay_step"], show, |ui| {
+        section(ui, tokens, tr("Dil & Dosya", "Language & Files"), &["sub_secondary", "sub_encoding", "sub_auto_scan", "sub_delay_step"], show, |ui| {
             if show("sub_secondary") {
-                setting_row(ui, tokens, tr("Çift altyazı", "Dual subtitles"), false, |ui| {
-                    ui.checkbox(&mut self.config.subtitle.secondary_enabled, "");
-                });
+                check_row(ui, tokens, tr("Çift altyazı", "Dual subtitles"), &mut self.config.subtitle.secondary_enabled);
             }
             if show("sub_encoding") {
                 setting_row(ui, tokens, tr("UTF-8 olmayan altyazıların kodlaması", "Encoding for non-UTF-8 subtitles"), false, |ui| {
@@ -610,9 +652,7 @@ impl ShApp {
                 });
             }
             if show("sub_auto_scan") {
-                setting_row(ui, tokens, tr("Klasörde otomatik altyazı tarama", "Find subtitles in the folder automatically"), false, |ui| {
-                    ui.checkbox(&mut self.config.subtitle.auto_scan_folder, "");
-                });
+                check_row(ui, tokens, tr("Klasörde otomatik altyazı tarama", "Find subtitles in the folder automatically"), &mut self.config.subtitle.auto_scan_folder);
             }
             if show("sub_delay_step") {
                 setting_row(ui, tokens, tr("Gecikme adımı (ms)", "Delay step (ms)"), false, |ui| {
@@ -622,41 +662,44 @@ impl ShApp {
         });
     }
 
-    fn plugin_cards(&mut self, ui: &mut egui::Ui, show: &dyn Fn(&str) -> bool, tokens: &ThemeTokens) {
-        card(ui, tokens, tr("Eklentiler", "Plugins"), &["plugins"], show, |ui| {
+    fn plugin_sections(&mut self, ui: &mut egui::Ui, show: &dyn Fn(&str) -> bool, tokens: &ThemeTokens) {
+        if show("plugins") {
+            crate::plugins::show_panel(ui, tokens, &mut self.plugins);
+            ui.add_space(24.0);
+        }
+        section(ui, tokens, tr("Pencere", "Window"), &["plugins"], show, |ui| {
             if show("plugins") {
-                setting_row(ui, tokens, tr("Wasm eklentileri", "Wasm plugins"), false, |ui| {
+                setting_row(ui, tokens, tr("Eklenti yöneticisi", "Plugin manager"), false, |ui| {
                     if ui.button(Icon::CatPlugins.with(ui, tr("Ayrı pencerede aç", "Open in separate window"))).clicked() {
                         self.plugins_window = true;
                     }
                 });
             }
         });
-        if show("plugins") {
-            crate::plugins::show_panel(ui, tokens, &mut self.plugins);
-        }
     }
 
-    fn codec_cards(&mut self, ui: &mut egui::Ui, show: &dyn Fn(&str) -> bool, tokens: &ThemeTokens) {
-        card(ui, tokens, tr("Codec Yöneticisi", "Codec Manager"), &["codecs"], show, |ui| {
+    fn codec_sections(&mut self, ui: &mut egui::Ui, show: &dyn Fn(&str) -> bool, tokens: &ThemeTokens) {
+        if show("codecs") {
+            crate::codecs::show_panel(ui, tokens, &mut self.codec);
+            ui.add_space(24.0);
+        }
+        section(ui, tokens, tr("Pencere", "Window"), &["codecs"], show, |ui| {
             if show("codecs") {
-                setting_row(ui, tokens, tr("Bağımsız pencerede aç", "Open in separate window"), false, |ui| {
-                    if ui.button(Icon::CatCodecs.with(ui, tr("Codec Yöneticisi", "Codec Manager"))).clicked() {
+                setting_row(ui, tokens, tr("Codec yöneticisi", "Codec manager"), false, |ui| {
+                    if ui.button(Icon::CatCodecs.with(ui, tr("Ayrı pencerede aç", "Open in separate window"))).clicked() {
                         self.codecs_window = true;
                     }
                 });
             }
         });
-        if show("codecs") {
-            crate::codecs::show_panel(ui, tokens, &mut self.codec);
-        }
     }
 
-    fn shortcut_cards(&mut self, ui: &mut egui::Ui, show: &dyn Fn(&str) -> bool, tokens: &ThemeTokens) {
-        card(ui, tokens, tr("Klavye kısayolları", "Keyboard shortcuts"), &["shortcuts"], show, |ui| {
+    fn shortcut_sections(&mut self, ui: &mut egui::Ui, show: &dyn Fn(&str) -> bool, tokens: &ThemeTokens) {
+        section(ui, tokens, tr("Klavye kısayolları", "Keyboard shortcuts"), &["shortcuts"], show, |ui| {
             if !show("shortcuts") {
                 return;
             }
+            ui.add_space(8.0);
             ui.horizontal(|ui| {
                 if ui.button(Icon::Reset.with(ui, tr("Tümünü varsayılana döndür", "Restore all defaults"))).clicked() {
                     self.config.shortcuts = shortcuts::default_shortcuts();
@@ -680,7 +723,7 @@ impl ShApp {
                         (String::new(), tokens.text_secondary)
                     };
                     ui.label(RichText::new(note).color(color));
-                    if ui.add_enabled(current != action.default_key, egui::Button::new(tr("Varsayılan", "Default")).small()).clicked() {
+                    if ui.add_visible(current != action.default_key, egui::Button::new(tr("Varsayılan", "Default")).small()).clicked() {
                         self.config.shortcuts.insert(action.id.to_string(), action.default_key.to_string());
                     }
                     ui.end_row();
@@ -689,11 +732,11 @@ impl ShApp {
         });
     }
 
-    fn advanced_cards(&mut self, ui: &mut egui::Ui, show: &dyn Fn(&str) -> bool, tokens: &ThemeTokens) {
-        card(ui, tokens, tr("Motor & Günlük", "Engine & Logs"), &["log_level", "cache_secs", "open_logs"], show, |ui| {
+    fn advanced_sections(&mut self, ui: &mut egui::Ui, show: &dyn Fn(&str) -> bool, tokens: &ThemeTokens) {
+        section(ui, tokens, tr("Motor & Günlük", "Engine & Logs"), &["log_level", "cache_secs", "open_logs"], show, |ui| {
             if show("log_level") {
                 let restart = self.restart_differs("log_level");
-                setting_row(ui, tokens, tr("Log seviyesi", "Log level"), restart, |ui| {
+                setting_row(ui, tokens, tr("Günlük ayrıntısı", "Log detail"), restart, |ui| {
                     egui::ComboBox::from_id_salt("log_level_combo")
                         .selected_text(self.config.advanced.log_level.clone())
                         .show_ui(ui, |ui| {
@@ -710,7 +753,7 @@ impl ShApp {
                 });
             }
             if show("open_logs") {
-                setting_row(ui, tokens, tr("Log klasörünü aç", "Open log folder"), false, |ui| {
+                setting_row(ui, tokens, tr("Günlük klasörü", "Log folder"), false, |ui| {
                     if ui.button(Icon::ShowInFolder.with(ui, tr("Aç", "Open"))).clicked() {
                         let dir = self.data_dir().join("logs");
                         if let Err(e) = crate::about::open_folder(&dir) {
@@ -720,13 +763,14 @@ impl ShApp {
                 });
             }
         });
-        card(ui, tokens, tr("libmpv özel parametreleri", "Custom libmpv parameters"), &["mpv_args"], show, |ui| {
+        section(ui, tokens, tr("libmpv özel parametreleri", "Custom libmpv parameters"), &["mpv_args"], show, |ui| {
             if show("mpv_args") {
                 let restart = self.restart_differs("mpv_args");
                 if restart {
-                    ui.label(RichText::new(tr("Yeniden başlatma gerekir", "Restart required")).color(tokens.warning).small());
+                    ui.label(RichText::new(tr("Yeniden başlatınca uygulanır", "Applies after a restart")).color(tokens.warning).small());
                 }
-                ui.label(RichText::new(tr("Satır başına bir --anahtar=değer (ör. --sub-delay=0.5)", "One --key=value per line (e.g. --sub-delay=0.5)")).small().color(tokens.text_secondary));
+                ui.label(RichText::new(tr("Satır başına bir --anahtar=değer (ör. --sub-delay=0.5)", "One --key=value per line (e.g. --sub-delay=0.5)")).color(tokens.text_secondary));
+                ui.add_space(8.0);
                 ui.add(egui::TextEdit::multiline(&mut self.config.advanced.extra_mpv_args).desired_rows(4).desired_width(f32::INFINITY));
             }
         });

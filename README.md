@@ -6,7 +6,11 @@ Rust + libmpv ile yazılmış, açık/koyu temalı Windows medya oynatıcısı.
 
 ### Hazır paket
 
-Sürümler sayfasındaki `shero-media-player-<sürüm>-windows-x64.zip` dosyasını bir klasöre açıp
+**Kurulumla:** Sürümler sayfasındaki `shero-media-player-<sürüm>-setup.exe` dosyasını çalıştırın. Kurulum bitince
+uygulama, Codec Yöneticisi önde açılır ve eksik codec'leri hazırlar (Windows bir kez yönetici onayı ister).
+Bu yalnızca ilk açılışta olur. Kurulum dosyası `tools/setup.ps1` ile, SetupBuilder kullanılarak üretilir.
+
+**Kurulumsuz:** Sürümler sayfasındaki `shero-media-player-<sürüm>-windows-x64.zip` dosyasını bir klasöre açıp
 `shero-media-player.exe` dosyasını çalıştırın. Paket `libmpv-2.dll` dosyasını içerir.
 
 ### libmpv'yi elle kurma
@@ -39,10 +43,15 @@ Ayarlar, kalınan yerler, presetler ve `logs\shero.log` dosyası `%APPDATA%\Sher
 
 ## Bilinen sınırlar
 
-- **Codec yöneticisi:** sistem taraması çalışır, ancak `codecs_manifest.json` yalnızca örnek adresler içerir; bu hâliyle
-  codec kurmaz. Oynatma için ayrıca codec gerekmez, FFmpeg libmpv'nin içindedir.
+- **Codec yöneticisi:** LAV Filters, MPC Video Renderer ve xy-VSFilter'ı tarar ve kurar. Dosya uygulamanın yanındaki `codecs`
+  klasöründeyse internetsiz kurar; yoksa ya da yenisi varsa projenin GitHub sayfasından indirir. Hepsi SHA-256 ile doğrulanır.
+  Oynatma için ayrıca codec gerekmez, FFmpeg libmpv'nin içindedir.
 - **Eski eklentiler (Winamp, VapourSynth, AviSynth, DirectShow):** yalnızca taranır ve uyumluluk raporu verilir, çalıştırılmaz.
-- Güncelleme denetimi yoktur.
+- **Varsayılan oynatıcı:** Kurulum, uygulamayı Windows'un varsayılan uygulamalar listesine ekler; taşınabilir sürümde
+  Ayarlar > Genel > *Windows'ta seç* aynı işi yapar. Seçimi Windows gereği kullanıcı yapar.
+- **Sürüm güncelleme:** Ayarlar > Genel'den ya da açılışta (kapatılabilir) GitHub'daki son sürüme bakılır. Kurulumla
+  yüklenen kopyada yeni kurulum dosyası indirilir, SHA-256 ile doğrulanır ve başlatılır; zip kopyasında indirme sayfası açılır.
+  Denetim GitHub'a oturumsuz bağlanır, bu yüzden yalnızca depo herkese açıkken çalışır.
 - Yalnızca Windows 11 x64 üzerinde denendi.
 
 ## Kaynaktan derleme

@@ -89,10 +89,11 @@ impl ThemeTokens {
             border: Color32::from_rgb(58, 63, 74),
             text_primary: Color32::from_rgb(232, 235, 241),
             text_secondary: Color32::from_rgb(154, 162, 178),
-            accent: Color32::from_rgb(92, 156, 255),
+            // Simge setinin turkuazı.
+            accent: Color32::from_rgb(76, 195, 224),
             accent_text: Color32::from_rgb(10, 14, 22),
-            slider_track: Color32::from_rgb(70, 76, 90),
-            slider_fill: Color32::from_rgb(92, 156, 255),
+            slider_track: Color32::from_rgb(104, 112, 130),
+            slider_fill: Color32::from_rgb(76, 195, 224),
             success: Color32::from_rgb(80, 200, 120),
             warning: Color32::from_rgb(240, 180, 60),
             danger: Color32::from_rgb(235, 95, 95),
@@ -110,12 +111,12 @@ impl ThemeTokens {
             border: Color32::from_rgb(210, 215, 225),
             text_primary: Color32::from_rgb(22, 26, 34),
             text_secondary: Color32::from_rgb(90, 98, 115),
-            accent: Color32::from_rgb(30, 110, 230),
+            accent: Color32::from_rgb(0, 112, 140),
             accent_text: Color32::WHITE,
-            slider_track: Color32::from_rgb(200, 206, 218),
-            slider_fill: Color32::from_rgb(30, 110, 230),
-            success: Color32::from_rgb(25, 140, 70),
-            warning: Color32::from_rgb(170, 110, 0),
+            slider_track: Color32::from_rgb(128, 137, 155),
+            slider_fill: Color32::from_rgb(0, 112, 140),
+            success: Color32::from_rgb(18, 116, 56),
+            warning: Color32::from_rgb(140, 86, 0),
             danger: Color32::from_rgb(200, 40, 40),
             // Açık temada da video alanı yüksek kontrastlı kalır.
             video_letterbox: letterbox_color(letterbox, Color32::BLACK, Color32::from_rgb(230, 232, 238)),
@@ -155,6 +156,8 @@ impl ThemeTokens {
         v.override_text_color = Some(self.text_primary);
         v.weak_text_color = Some(self.text_secondary);
         v.hyperlink_color = self.accent;
+        // Girintinin yanındaki dikey çizgi bilgi taşımıyor.
+        v.indent_has_left_vline = false;
         v.warn_fg_color = self.warning;
         v.error_fg_color = self.danger;
         v.selection.bg_fill = self.accent.gamma_multiply(0.45);
@@ -201,6 +204,11 @@ pub fn apply_theme(ctx: &egui::Context, choice: ThemeChoice, letterbox: Letterbo
         ThemeChoice::System => egui::ThemePreference::System,
     };
     ctx.set_theme(pref);
+    ctx.all_styles_mut(|style| {
+        // egui'nin 9 puntoluk küçük yazısı okunmuyor.
+        style.text_styles.insert(egui::TextStyle::Small, egui::FontId::proportional(12.0));
+        style.text_styles.insert(egui::TextStyle::Heading, egui::FontId::proportional(20.0));
+    });
     ctx.set_visuals_of(
         egui::Theme::Dark,
         ThemeTokens::dark(letterbox).with_accent(accent).to_visuals(),
@@ -254,6 +262,32 @@ mod tests {
         assert_ne!(d.text_primary, l.text_primary);
         assert_eq!(d.mode, ResolvedTheme::Dark);
         assert_eq!(l.mode, ResolvedTheme::Light);
+    }
+
+    /// WCAG karşıtlık oranı.
+    fn contrast(a: Color32, b: Color32) -> f32 {
+        let luminance = |c: Color32| {
+            let part = |v: u8| {
+                let v = v as f32 / 255.0;
+                if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+            };
+            0.2126 * part(c.r()) + 0.7152 * part(c.g()) + 0.0722 * part(c.b())
+        };
+        let (a, b) = (luminance(a), luminance(b));
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    }
+
+    #[test]
+    fn colors_are_readable_in_both_themes() {
+        for t in [ThemeTokens::dark(LetterboxMode::Black), ThemeTokens::light(LetterboxMode::Black)] {
+            for bg in [t.background, t.surface] {
+                for text in [t.text_primary, t.text_secondary, t.accent, t.success, t.warning, t.danger] {
+                    assert!(contrast(text, bg) >= 4.5, "{:?} {text:?} / {bg:?}: {}", t.mode, contrast(text, bg));
+                }
+                assert!(contrast(t.slider_track, bg) >= 3.0, "{:?} denetim kenarı: {}", t.mode, contrast(t.slider_track, bg));
+            }
+            assert!(contrast(t.accent_text, t.accent) >= 4.5);
+        }
     }
 
     #[test]

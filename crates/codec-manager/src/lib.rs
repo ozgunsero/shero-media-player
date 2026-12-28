@@ -11,8 +11,8 @@
 //!    tek tek atlanır ve [`Manifest::issues`] ile raporlanır. SHA-256'sı boş girdi indirilmez.
 //! 3. **İndirici** ([`download_verified`]): https, `.partial` geçici dosya, SHA-256 doğrulaması,
 //!    eşleşmezse silme, [`CancelToken`] ile iptal.
-//! 4. **Sessiz kurulum** ([`install`]): `exe` (silent_args) ve `msi` (`msiexec /i`). Yönetici
-//!    yükseltmesi yapılmaz; gerektiğinde [`InstallOutcome::NeedsElevation`] döner.
+//! 4. **Sessiz kurulum** ([`install`]): `exe` (silent_args) ve `msi` (`msiexec /i`). Kurulum
+//!    yönetici yetkisi isterse Windows'un UAC onay penceresi açılır.
 //! 5. **Durum** ([`CodecManagerState`]): seçim, tarama sonuçları, son kurulum sonuçları ve
 //!    [`CodecManagerState::install_selected`] (ilerleme kanalı: [`CodecProgress`]).
 //!
@@ -35,19 +35,23 @@
 //! # Ok(()) }
 //! ```
 
+pub mod catalog;
 pub mod detect;
 pub mod download;
 pub mod error;
+pub mod filters;
 pub mod install;
 pub mod manifest;
 pub mod progress;
 pub mod scan;
 pub mod state;
 
+pub use catalog::{built_in_catalog, compare_versions, latest_catalog, latest_release, Release};
 pub use detect::{ComponentKind, ComponentReport, InstallState, ScanInput, UninstallEntry};
 pub use download::{build_http_client, download_verified, sha256_file, sha256_hex, verify_file_sha256, CancelToken};
+pub use reqwest::Client as HttpClient;
 pub use error::{CodecError, Result};
-pub use install::{build_install_plan, install_blocking, interpret, is_elevated, InstallOutcome, InstallPlan, RawRun};
+pub use install::{build_install_plan, remove_blocking, install_batch, interpret, is_elevated, InstallOutcome, InstallPlan, RawRun};
 pub use manifest::{load_manifest, parse_manifest, CodecEntry, InstallerKind, Manifest, ManifestIssue};
 pub use progress::CodecProgress;
 pub use scan::{is_supported, scan_system};

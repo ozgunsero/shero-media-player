@@ -110,7 +110,7 @@ oynatma listesi öğeleri 1. bölümdeki ikonları kullanır. Tema ikonları üs
 | `save` | Preset kaydet, raporu JSON olarak kaydet | Save |
 | `delete` | Preset sil | Delete |
 | `reset` | Sıfırla, varsayılana döndür | Reset |
-| `import` | İçe aktar, manifest yükle | Import |
+| `import` | İçe aktar | Import |
 | `export` | Dışa aktar | Export |
 | `move-up` | Gölgelendiriciyi yukarı taşı | Up |
 | `scan` | Sistemi tara, klasör seç ve tara | Scan |

@@ -10,10 +10,11 @@ use std::path::{Path, PathBuf};
 
 use tokio::sync::mpsc::UnboundedSender;
 
+use crate::catalog::built_in_catalog;
 use crate::detect::ComponentReport;
-use crate::download::{build_http_client, download_verified, CancelToken};
+use crate::download::{build_http_client, download_verified, verify_file_sha256, CancelToken};
 use crate::error::{CodecError, Result};
-use crate::install::{install_blocking, is_elevated, InstallOutcome};
+use crate::install::{install_batch, is_elevated, BatchItem, InstallOutcome};
 use crate::manifest::{load_manifest as read_manifest, CodecEntry, Manifest};
 use crate::progress::CodecProgress;
 use crate::scan::scan_system;
@@ -41,6 +42,8 @@ pub struct CodecManagerState {
     /// Her codec'in son kurulum sonucu.
     pub last_outcomes: BTreeMap<String, InstallOutcome>,
     cache_dir: PathBuf,
+    /// Uygulamayla birlikte gelen kurulum dosyaları (`<exe klasörü>\codecs`).
+    bundled_dir: Option<PathBuf>,
 }
 
 impl CodecManagerState {
@@ -53,6 +56,43 @@ impl CodecManagerState {
             elevated: None,
             last_outcomes: BTreeMap::new(),
             cache_dir,
+            bundled_dir: std::env::current_exe().ok().and_then(|exe| Some(exe.parent()?.join("codecs"))),
+        }
+    }
+
+    /// Girdinin uygulamayla birlikte gelen, özeti doğrulanmış kurulum dosyası.
+    pub fn bundled_file(&self, entry: &CodecEntry) -> Option<PathBuf> {
+        let path = self.bundled_dir.as_ref()?.join(format!("{}.{}", entry.id, entry.installer.extension()));
+        (path.is_file() && verify_file_sha256(&path, &entry.sha256).is_ok()).then_some(path)
+    }
+
+    /// Kurulacak dosya: pakettekiyle aynı sürümse paketten, değilse internetten alınır.
+    /// İnternetten alınamazsa pakette hangi sürüm varsa o kurulur.
+    async fn obtain(
+        &self,
+        entry: CodecEntry,
+        client: &std::result::Result<reqwest::Client, CodecError>,
+        progress: &UnboundedSender<CodecProgress>,
+        cancel: &CancelToken,
+    ) -> std::result::Result<(CodecEntry, PathBuf), InstallOutcome> {
+        if let Some(path) = self.bundled_file(&entry) {
+            return Ok((entry, path));
+        }
+        let error = match client {
+            Ok(client) => match download_verified(client, &entry, &self.cache_dir, Some(progress), cancel).await {
+                Ok(path) => return Ok((entry, path)),
+                Err(CodecError::Cancelled) => return Err(InstallOutcome::Cancelled),
+                Err(e) => e.to_string(),
+            },
+            Err(e) => e.to_string(),
+        };
+        let packaged = built_in_catalog().entries.into_iter().find(|e| e.id == entry.id);
+        match packaged.and_then(|e| self.bundled_file(&e).map(|path| (e, path))) {
+            Some(found) => {
+                tracing::warn!(id = %entry.id, %error, "indirilemedi, paketteki sürüm kuruluyor");
+                Ok(found)
+            }
+            None => Err(InstallOutcome::DownloadFailed { message: error }),
         }
     }
 
@@ -111,7 +151,7 @@ impl CodecManagerState {
         self.last_outcomes.get(id)
     }
 
-    /// Verilen codec'leri sırayla indirir, doğrular ve sessiz kurar.
+    /// Verilen codec'leri indirir, doğrular ve tek yönetici onayıyla sessiz kurar.
     ///
     /// - Manifestte olmayan veya SHA-256'sı boş girdiler `Skipped` olarak raporlanır (indirilmez).
     /// - İlerleme olayları `progress` kanalına gönderilir; alıcı kapandıysa sessizce yok sayılır.
@@ -124,73 +164,74 @@ impl CodecManagerState {
         cancel: &CancelToken,
     ) -> Vec<(String, InstallOutcome)> {
         let client = build_http_client();
-        let mut results = Vec::with_capacity(ids.len());
+        let mut outcomes: BTreeMap<String, InstallOutcome> = BTreeMap::new();
+        let mut items = Vec::new();
+        let finish = |id: &str, outcome: InstallOutcome, outcomes: &mut BTreeMap<String, InstallOutcome>| {
+            let _ = progress.send(CodecProgress::Finished { id: id.to_string(), outcome: outcome.clone() });
+            outcomes.insert(id.to_string(), outcome);
+        };
 
+        // Önce bütün dosyalar hazırlanır, sonra hepsi tek yönetici onayıyla kurulur.
         for id in ids {
-            let outcome = self.install_one(id, &client, &progress, cancel).await;
-            let _ = progress.send(CodecProgress::Finished {
-                id: id.clone(),
-                outcome: outcome.clone(),
-            });
-            self.last_outcomes.insert(id.clone(), outcome.clone());
-            results.push((id.clone(), outcome));
+            match self.prepare(id, &client, &progress, cancel).await {
+                Ok(item) => {
+                    let _ = progress.send(CodecProgress::Verified { id: id.clone() });
+                    items.push(item);
+                }
+                Err(outcome) => finish(id, outcome, &mut outcomes),
+            }
         }
-        results
+        if cancel.is_cancelled() {
+            for item in items.drain(..) {
+                finish(&item.entry.id, InstallOutcome::Cancelled, &mut outcomes);
+            }
+        }
+        if !items.is_empty() {
+            for item in &items {
+                let _ = progress.send(CodecProgress::Installing { id: item.entry.id.clone() });
+            }
+            let (batch, dir) = (items.clone(), self.cache_dir.clone());
+            let results = tokio::task::spawn_blocking(move || {
+                let _ = std::fs::create_dir_all(&dir);
+                install_batch(&batch, &dir)
+            })
+            .await
+            .unwrap_or_else(|e| {
+                tracing::error!(error = %e, "kurulum görevi çöktü");
+                let message = trf!("kurulum görevi çöktü: {e}", "the installation task crashed: {e}");
+                vec![InstallOutcome::Failed { exit_code: None, message }; items.len()]
+            });
+            for (item, outcome) in items.iter().zip(results) {
+                finish(&item.entry.id, outcome, &mut outcomes);
+            }
+        }
+        self.last_outcomes.extend(outcomes.clone());
+        ids.iter().filter_map(|id| Some((id.clone(), outcomes.get(id)?.clone()))).collect()
     }
 
-    async fn install_one(
+    /// Girdiyi bulur ve doğrulanmış kurulum dosyasını hazırlar.
+    async fn prepare(
         &self,
         id: &str,
         client: &std::result::Result<reqwest::Client, CodecError>,
         progress: &UnboundedSender<CodecProgress>,
         cancel: &CancelToken,
-    ) -> InstallOutcome {
+    ) -> std::result::Result<BatchItem, InstallOutcome> {
         if cancel.is_cancelled() {
-            return InstallOutcome::Cancelled;
+            return Err(InstallOutcome::Cancelled);
         }
         let Some(entry) = self.manifest.as_ref().and_then(|m| m.find(id)).cloned() else {
-            return InstallOutcome::Skipped {
+            return Err(InstallOutcome::Skipped {
                 reason: trf!("'{id}' manifestte bulunamadı", "'{id}' was not found in the manifest"),
-            };
+            });
         };
         if !entry.is_downloadable() {
-            return InstallOutcome::Skipped {
+            return Err(InstallOutcome::Skipped {
                 reason: tr("SHA-256 tanımlı değil; doğrulanamayan indirme reddedildi", "no SHA-256 defined; unverifiable download rejected").into(),
-            };
+            });
         }
-        let client = match client {
-            Ok(c) => c,
-            Err(e) => {
-                return InstallOutcome::DownloadFailed {
-                    message: e.to_string(),
-                }
-            }
-        };
-
-        let path = match download_verified(client, &entry, &self.cache_dir, Some(progress), cancel).await {
-            Ok(p) => p,
-            Err(CodecError::Cancelled) => return InstallOutcome::Cancelled,
-            Err(e) => {
-                return InstallOutcome::DownloadFailed {
-                    message: e.to_string(),
-                }
-            }
-        };
-
-        let _ = progress.send(CodecProgress::Verified { id: entry.id.clone() });
-        let _ = progress.send(CodecProgress::Installing { id: entry.id.clone() });
-
-        let install_id = entry.id.clone();
-        match tokio::task::spawn_blocking(move || install_blocking(&entry, &path)).await {
-            Ok(outcome) => outcome,
-            Err(e) => {
-                tracing::error!(id = %install_id, error = %e, "kurulum görevi çöktü");
-                InstallOutcome::Failed {
-                    exit_code: None,
-                    message: trf!("kurulum görevi çöktü: {e}", "the installation task crashed: {e}"),
-                }
-            }
-        }
+        let (entry, file) = self.obtain(entry, client, progress, cancel).await?;
+        Ok(BatchItem { entry, file })
     }
 }
 
@@ -277,6 +318,28 @@ mod tests {
         let (tx, _rx) = mpsc::unbounded_channel();
         let results = state.install_selected(&["pinned".to_string()], tx, &cancel).await;
         assert_eq!(results[0].1, InstallOutcome::Cancelled);
+    }
+
+    #[tokio::test]
+    async fn bundled_file_is_used_and_checked() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut state = CodecManagerState::new(dir.path().join("cache"));
+        state.bundled_dir = Some(dir.path().to_path_buf());
+        let mut entry = built_in_catalog().entries[0].clone();
+        let file = dir.path().join("lav-filters.exe");
+        std::fs::write(&file, b"paket").unwrap();
+        assert_eq!(state.bundled_file(&entry), None, "özeti tutmayan dosya kullanılmamalı");
+
+        entry.sha256 = crate::download::sha256_hex(b"paket");
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        // İstemci yok: dosya ağa çıkmadan bulunmalı.
+        let offline = Err(CodecError::Unsupported);
+        let (_, path) = state.obtain(entry.clone(), &offline, &tx, &CancelToken::new()).await.unwrap();
+        assert_eq!(path, file);
+
+        entry.sha256 = "0".repeat(64);
+        let result = state.obtain(entry, &offline, &tx, &CancelToken::new()).await;
+        assert!(matches!(result, Err(InstallOutcome::DownloadFailed { .. })));
     }
 
     #[test]

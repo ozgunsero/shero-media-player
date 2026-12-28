@@ -1,16 +1,17 @@
 //! Sessiz kurulum: argüman oluşturma, süreç çalıştırma ve çıkış kodu yorumlama.
 //!
-//! - Yönetici yetkisi **otomatik yükseltilmez**. Kurulum yetki gerektirirse
-//!   `InstallOutcome::NeedsElevation` döner ve kullanıcıya "yönetici olarak yeniden dene"
-//!   bilgisi verilir.
+//! - Uygulamanın kendisi yükseltilmez. Kurulum yönetici yetkisi isterse yalnızca o kurulum
+//!   programı Windows'un UAC onay penceresiyle yeniden başlatılır; kullanıcı reddederse
+//!   `InstallOutcome::ElevationDeclined` döner.
 //! - Argümanlar shell'e verilmez; `std::process::Command` ile her biri ayrı argüman olarak geçer.
 
 use i18n::{tr, trf};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
+use crate::filters::{self, HELPER_ARG};
 use crate::manifest::{CodecEntry, InstallerKind};
 
 /// Bir codec kurulumunun nihai sonucu.
@@ -67,6 +68,31 @@ pub fn build_install_plan(entry: &CodecEntry, installer: &Path) -> InstallPlan {
                 args,
             }
         }
+        // Zip'i `filters` açar; bu plan yalnızca türlerin eksiksiz ele alınması içindir.
+        InstallerKind::Zip => helper_plan(&[]),
+    }
+}
+
+/// Uygulamanın kendisini filtre kurucu olarak çalıştıran plan.
+fn helper_plan(args: &[&str]) -> InstallPlan {
+    InstallPlan {
+        program: std::env::current_exe().unwrap_or_default(),
+        args: std::iter::once(HELPER_ARG).chain(args.iter().copied()).map(String::from).collect(),
+    }
+}
+
+/// Bu uygulamanın kurduğu bir filtreyi kaldırır (senkron).
+pub fn remove_blocking(id: &str) -> InstallOutcome {
+    let plan = helper_plan(&["remove", id]);
+    interpret(InstallerKind::Zip, &run_with_rights(&plan), is_elevated())
+}
+
+/// Yönetici yetkisi gerektiren planı, süreç zaten yetkili değilse UAC onayıyla çalıştırır.
+fn run_with_rights(plan: &InstallPlan) -> RawRun {
+    if is_elevated() == Some(true) {
+        run_installer(plan)
+    } else {
+        run_elevated(plan)
     }
 }
 
@@ -75,11 +101,90 @@ pub fn build_install_plan(entry: &CodecEntry, installer: &Path) -> InstallPlan {
 pub fn run_installer(plan: &InstallPlan) -> RawRun {
     match Command::new(&plan.program).args(&plan.args).status() {
         Ok(status) => RawRun::Exited(status.code()),
-        Err(e) => RawRun::SpawnFailed {
-            raw_os_error: e.raw_os_error(),
-            message: e.to_string(),
-        },
+        // 740: ERROR_ELEVATION_REQUIRED
+        Err(e) if e.raw_os_error() == Some(740) => run_elevated(plan),
+        Err(e) => spawn_failed(&e),
     }
+}
+
+fn spawn_failed(error: &std::io::Error) -> RawRun {
+    RawRun::SpawnFailed { raw_os_error: error.raw_os_error(), message: error.to_string() }
+}
+
+/// Kurulum programını UAC onayıyla başlatır ve bitmesini bekler.
+#[cfg(windows)]
+fn run_elevated(plan: &InstallPlan) -> RawRun {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED};
+    use windows_sys::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject, INFINITE};
+    use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
+    use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+    let wide = |s: &std::ffi::OsStr| -> Vec<u16> { s.encode_wide().chain(Some(0)).collect() };
+    let verb = wide("runas".as_ref());
+    let file = wide(plan.program.as_os_str());
+    let args = wide(command_line(&plan.args).as_ref());
+
+    // SAFETY: Metinler NUL ile biter ve çağrı boyunca yaşar; yapı sıfırlanıp boyutu verilir;
+    // süreç tutamacı kapatılır, COM yalnızca başarıyla açıldıysa kapatılır.
+    unsafe {
+        let com = CoInitializeEx(std::ptr::null(), COINIT_APARTMENTTHREADED as u32);
+        let mut info: SHELLEXECUTEINFOW = std::mem::zeroed();
+        info.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
+        info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
+        info.lpVerb = verb.as_ptr();
+        info.lpFile = file.as_ptr();
+        info.lpParameters = args.as_ptr();
+        info.nShow = SW_SHOWNORMAL;
+        let result = if ShellExecuteExW(&mut info) == 0 {
+            spawn_failed(&std::io::Error::last_os_error())
+        } else if info.hProcess.is_null() {
+            RawRun::Exited(None)
+        } else {
+            let mut code = 0u32;
+            WaitForSingleObject(info.hProcess, INFINITE);
+            let ok = GetExitCodeProcess(info.hProcess, &mut code) != 0;
+            CloseHandle(info.hProcess);
+            RawRun::Exited(ok.then_some(code as i32))
+        };
+        if com >= 0 {
+            CoUninitialize();
+        }
+        result
+    }
+}
+
+#[cfg(not(windows))]
+fn run_elevated(_plan: &InstallPlan) -> RawRun {
+    RawRun::SpawnFailed { raw_os_error: Some(740), message: String::new() }
+}
+
+/// Argümanları Windows komut satırı kurallarıyla tek metne çevirir.
+#[cfg(any(windows, test))]
+fn command_line(args: &[String]) -> String {
+    let quote = |arg: &String| {
+        if !arg.is_empty() && !arg.contains([' ', '\t', '"']) {
+            return arg.clone();
+        }
+        let mut out = String::from("\"");
+        let mut slashes = 0;
+        for c in arg.chars() {
+            match c {
+                '\\' => slashes += 1,
+                '"' => {
+                    out.push_str(&"\\".repeat(slashes + 1));
+                    slashes = 0;
+                }
+                _ => slashes = 0,
+            }
+            out.push(c);
+        }
+        out.push_str(&"\\".repeat(slashes));
+        out.push('"');
+        out
+    };
+    args.iter().map(quote).collect::<Vec<_>>().join(" ")
 }
 
 /// Ham sonucu kullanıcıya gösterilecek `InstallOutcome`'a çevirir.
@@ -135,6 +240,11 @@ pub fn describe_exit_code(kind: InstallerKind, code: i32) -> String {
         (InstallerKind::Msi, 1603) => Some(tr("Ciddi kurulum hatası (MSI 1603).", "Fatal installation error (MSI 1603).")),
         (InstallerKind::Msi, 1618) => Some(tr("Başka bir Windows Installer kurulumu çalışıyor; bitmesini bekleyip tekrar deneyin.", "Another Windows Installer setup is running; wait for it to finish and try again.")),
         (InstallerKind::Msi, 1639) => Some(tr("Kurulum komut satırı argümanları geçersiz.", "The installer command-line arguments are invalid.")),
+        (InstallerKind::Zip, filters::EXIT_CHECKSUM) => Some(tr("Dosya doğrulanamadı.", "The file could not be verified.")),
+        (InstallerKind::Zip, filters::EXIT_EXTRACT) => Some(tr("Dosyalar Program Files klasörüne açılamadı.", "The files could not be extracted to Program Files.")),
+        (InstallerKind::Zip, filters::EXIT_REGISTER) => Some(tr("Windows filtreyi kaydedemedi.", "Windows could not register the filter.")),
+        (InstallerKind::Zip, filters::EXIT_IN_USE) => Some(tr("Filtre şu an kullanılıyor; açık oynatıcıları kapatıp tekrar deneyin.", "The filter is in use; close any open players and try again.")),
+        (InstallerKind::Exe, filters::EXIT_CHECKSUM) => Some(tr("Dosya doğrulanamadı.", "The file could not be verified.")),
         _ => None,
     };
     match known {
@@ -181,11 +291,38 @@ pub fn is_elevated() -> Option<bool> {
     None
 }
 
-/// Kurulum planını oluşturur, çalıştırır ve sonucu yorumlar (senkron).
-pub fn install_blocking(entry: &CodecEntry, installer: &Path) -> InstallOutcome {
-    let plan = build_install_plan(entry, installer);
-    let raw = run_installer(&plan);
-    interpret(entry.installer, &raw, is_elevated())
+/// Doğrulanmış kurulum dosyalarını sırayla kurar (senkron).
+///
+/// Hepsi, uygulamanın yetkili yardımcı sürecinde ([`filters::run_helper`]) çalışır; böylece
+/// kaç codec seçilirse seçilsin Windows yalnızca bir kez yönetici onayı ister.
+pub fn install_batch(items: &[BatchItem], work_dir: &Path) -> Vec<InstallOutcome> {
+    let result_file = work_dir.join("install-result.json");
+    let _ = std::fs::remove_file(&result_file);
+    let plan = match serde_json::to_string(items) {
+        Ok(json) => helper_plan(&["install", &result_file.display().to_string(), &json]),
+        Err(e) => return vec![InstallOutcome::Failed { exit_code: None, message: e.to_string() }; items.len()],
+    };
+    let raw = run_with_rights(&plan);
+    let codes: Option<Vec<Option<i32>>> =
+        std::fs::read_to_string(&result_file).ok().and_then(|text| serde_json::from_str(&text).ok());
+    let _ = std::fs::remove_file(&result_file);
+    match codes {
+        Some(codes) if raw == RawRun::Exited(Some(0)) && codes.len() == items.len() => {
+            items.iter().zip(codes).map(|(item, code)| interpret(item.entry.installer, &RawRun::Exited(code), Some(true))).collect()
+        }
+        _ => {
+            // Yardımcı süreç başlamadı ya da sonuç yazamadan bitti.
+            let raw = if raw == RawRun::Exited(Some(0)) { RawRun::Exited(None) } else { raw };
+            vec![interpret(InstallerKind::Zip, &raw, is_elevated()); items.len()]
+        }
+    }
+}
+
+/// Kurulacak girdi ve doğrulanmış dosyası.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BatchItem {
+    pub entry: CodecEntry,
+    pub file: PathBuf,
 }
 
 #[cfg(test)]
@@ -203,6 +340,12 @@ mod tests {
             installer: kind,
             silent_args: args.iter().map(|s| s.to_string()).collect(),
         }
+    }
+
+    #[test]
+    fn command_line_quotes_only_when_needed() {
+        let args = ["/VERYSILENT", r"/DIR=C:\a b\", r#"x"y"#, ""].map(String::from);
+        assert_eq!(command_line(&args), r#"/VERYSILENT "/DIR=C:\a b\\" "x\"y" """#);
     }
 
     #[test]

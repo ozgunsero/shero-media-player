@@ -16,16 +16,18 @@ pub enum ComponentKind {
     Svp,
     VsFilter,
     Ac3Filter,
+    MpcVideoRenderer,
 }
 
 impl ComponentKind {
     /// Tüm bileşenler, UI'da gösterilecek sırayla.
-    pub const ALL: [ComponentKind; 5] = [
+    pub const ALL: [ComponentKind; 6] = [
         ComponentKind::MadVr,
         ComponentKind::LavFilters,
         ComponentKind::Svp,
         ComponentKind::VsFilter,
         ComponentKind::Ac3Filter,
+        ComponentKind::MpcVideoRenderer,
     ];
 
     /// Kullanıcıya gösterilen ad.
@@ -36,6 +38,7 @@ impl ComponentKind {
             ComponentKind::Svp => "SVP (SmoothVideo Project)",
             ComponentKind::VsFilter => "VSFilter",
             ComponentKind::Ac3Filter => "AC3Filter",
+            ComponentKind::MpcVideoRenderer => "MPC Video Renderer",
         }
     }
 
@@ -48,6 +51,7 @@ impl ComponentKind {
             ComponentKind::Svp => &["smoothvideo project", "svp manager"],
             ComponentKind::VsFilter => &["vsfilter", "videosubfilter", "vobsub"],
             ComponentKind::Ac3Filter => &["ac3filter"],
+            ComponentKind::MpcVideoRenderer => &["mpc video renderer"],
         }
     }
 
@@ -59,6 +63,7 @@ impl ComponentKind {
             ComponentKind::Svp => &["SVP", "SVP4", "SmoothVideo Project"],
             ComponentKind::VsFilter => &["VSFilter", "VideoSubFilter", "xy-VSFilter"],
             ComponentKind::Ac3Filter => &["AC3Filter"],
+            ComponentKind::MpcVideoRenderer => &["MPC Video Renderer", "MpcVideoRenderer"],
         }
     }
 }
