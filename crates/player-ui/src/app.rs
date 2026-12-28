@@ -1095,7 +1095,7 @@ impl ShApp {
                 }
                 let level = if self.player.muted { 0 } else { self.player.volume };
                 self.volume_animation.update(level, ui.input(|i| i.time));
-                let mute_resp = volume_button(ui, self.player.muted, tr("Sessiz (M)", "Mute (M)"), &self.volume_animation, tokens);
+                let mute_resp = volume_button(ui, self.player.muted, self.player.volume, tr("Sessiz (M)", "Mute (M)"), &self.volume_animation, tokens);
                 if mute_resp.clicked() {
                     self.set_muted(!self.player.muted);
                 }

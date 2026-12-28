@@ -100,7 +100,7 @@ icons! {
 
 impl Icon {
     pub fn image(self, ui: &egui::Ui, size: f32) -> Image<'static> {
-        let texture = self.texture(ui.ctx(), ui.visuals().dark_mode, (size * ui.ctx().pixels_per_point()).round() as usize);
+        let texture = self.texture(ui.ctx(), ui.visuals().dark_mode, (size * ui.ctx().pixels_per_point()).round() as usize, ALL_WAVES);
         Image::new(SizedTexture::new(texture.id(), Vec2::splat(size))).fit_to_exact_size(Vec2::splat(size)).alt_text(self.file().0)
     }
 
@@ -110,12 +110,12 @@ impl Icon {
     }
 
     /// Doku ilk kullanımda, ekranda kaplayacağı piksel boyutunda hazırlanır ve egui belleğinde tutulur.
-    fn texture(self, ctx: &egui::Context, dark: bool, pixels: usize) -> TextureHandle {
-        let id = egui::Id::unique(("icon", self, dark, pixels));
+    fn texture(self, ctx: &egui::Context, dark: bool, pixels: usize, waves: u8) -> TextureHandle {
+        let id = egui::Id::unique(("icon", self, dark, pixels, waves));
         if let Some(texture) = ctx.data(|d| d.get_temp::<TextureHandle>(id)) {
             return texture;
         }
-        let image = self.decode(dark).map(|full| shrink(&full, pixels)).unwrap_or_else(|e| {
+        let image = self.decode(dark).map(|full| shrink(&keep_waves(full, waves), pixels)).unwrap_or_else(|e| {
             tracing::warn!("simge çözülemedi: {}: {e}", self.file().0);
             ColorImage::filled([1, 1], Color32::TRANSPARENT)
         });
@@ -136,6 +136,40 @@ impl Icon {
         }
         Ok(ColorImage::from_rgba_unmultiplied([icon.width as usize, icon.height as usize], &icon.rgba))
     }
+}
+
+/// `volume-on` çizimindeki dalga sayısı.
+const ALL_WAVES: u8 = 3;
+
+/// Ses yüzdesine göre hoparlörde görünecek dalga sayısı.
+fn wave_count(volume: u8) -> u8 {
+    match volume {
+        0 => 0,
+        1..=33 => 1,
+        34..=66 => 2,
+        _ => ALL_WAVES,
+    }
+}
+
+/// Hoparlör simgesinde yalnızca içteki `waves` dalgayı bırakır. Dalgalar ortak merkezli
+/// yaylardır; ölçüler `volume-on.png` çiziminin kenarına oranlıdır.
+fn keep_waves(mut image: ColorImage, waves: u8) -> ColorImage {
+    const CENTER_X: f32 = 0.561;
+    let Some(limit) = [0.05, 0.17, 0.285].get(usize::from(waves)).copied() else {
+        return image;
+    };
+    let [width, height] = image.resolution();
+    for y in 0..height {
+        for x in 0..width {
+            let dx = (x as f32 + 0.5) / width as f32 - CENTER_X;
+            let dy = (y as f32 + 0.5) / height as f32 - 0.5;
+            if dx > 0.03 {
+                let keep = ((limit - dx.hypot(dy)) / 0.02 + 0.5).clamp(0.0, 1.0);
+                image[(x, y)] = image[(x, y)].gamma_multiply(keep);
+            }
+        }
+    }
+    image
 }
 
 /// Alan ortalamasıyla küçültür; ekran kartının küçültmesi ince çizgileri bulandırıyor.
@@ -196,22 +230,33 @@ pub fn theme_icon(choice: ThemeChoice) -> Icon {
 
 /// Tooltip'li simge düğmesi. `enabled` false ise tıklanamaz ve soluk çizilir.
 pub fn icon_button(ui: &mut egui::Ui, icon: Icon, tooltip: &str, enabled: bool, tokens: &ThemeTokens) -> Response {
-    draw_button(ui, icon, tooltip, enabled, false, None, tokens)
+    draw_button(ui, icon, tooltip, enabled, false, tokens)
 }
 
 /// Aç/kapat düğmesi: açıkken zemini vurgu rengiyle dolar.
 pub fn toggle_button(ui: &mut egui::Ui, icon: Icon, tooltip: &str, on: bool, tokens: &ThemeTokens) -> Response {
-    draw_button(ui, icon, tooltip, true, on, None, tokens)
+    draw_button(ui, icon, tooltip, true, on, tokens)
 }
 
 /// Hoparlör düğmesi; ses değişince `animation` boyunca hareket eder.
-pub fn volume_button(ui: &mut egui::Ui, muted: bool, tooltip: &str, animation: &VolumeAnimation, tokens: &ThemeTokens) -> Response {
+pub fn volume_button(ui: &mut egui::Ui, muted: bool, volume: u8, tooltip: &str, animation: &VolumeAnimation, tokens: &ThemeTokens) -> Response {
     let icon = if muted { Icon::VolumeOff } else { Icon::VolumeOn };
     let pulse = animation.pulse(ui.input(|i| i.time));
     if pulse.is_some() {
         ui.ctx().request_repaint();
     }
-    draw_button(ui, icon, tooltip, true, false, pulse, tokens)
+    // Kısılırken eski dalgalar içe çekilir, geri gelişte yeni sayı görünür.
+    let shown = match pulse {
+        Some(p) if !p.louder && p.phase < Pulse::RETRACT => animation.previous.max(volume),
+        _ => volume,
+    };
+    let waves = if muted { ALL_WAVES } else { wave_count(shown) };
+    let (rect, response) = button_frame(ui, tooltip, true, false, tokens);
+    if ui.is_rect_visible(rect) {
+        let still = Pulse { phase: 1.0, louder: true };
+        paint_strips(ui, icon, Rect::from_center_size(rect.center(), Vec2::splat(BAR_ICON)), pulse.unwrap_or(still), waves);
+    }
+    response
 }
 
 /// Hoparlör hareketinin bir anı; `phase` 0 ile 1 arasındadır.
@@ -222,6 +267,9 @@ pub struct Pulse {
 }
 
 impl Pulse {
+    /// Kısılırken dalgaların tamamen içe çekildiği an.
+    const RETRACT: f32 = 0.6;
+
     /// Ses açılırken simge hafifçe büyür, kısılırken küçülür; sonda eski boyuna döner.
     fn scale(self) -> f32 {
         let swing = (self.phase * std::f32::consts::PI).sin();
@@ -237,10 +285,10 @@ impl Pulse {
         // Dalgaların ulaştığı yer: açılırken içten dışa yayılır, kısılırken içe çekilip geri gelir.
         let reach = if self.louder {
             self.phase
-        } else if self.phase < 0.6 {
-            1.0 - self.phase / 0.6
+        } else if self.phase < Self::RETRACT {
+            1.0 - self.phase / Self::RETRACT
         } else {
-            (self.phase - 0.6) / 0.4
+            (self.phase - Self::RETRACT) / (1.0 - Self::RETRACT)
         };
         let distance = (x - WAVES_START) / (1.0 - WAVES_START);
         ((reach * 1.3 - distance) / 0.3).clamp(0.12, 1.0)
@@ -252,6 +300,7 @@ impl Pulse {
 #[derive(Debug, Default)]
 pub struct VolumeAnimation {
     level: Option<u8>,
+    previous: u8,
     louder: bool,
     start: f64,
     end: f64,
@@ -267,6 +316,7 @@ impl VolumeAnimation {
         if previous == level {
             return;
         }
+        self.previous = previous;
         let louder = level > previous;
         if now >= self.end || louder != self.louder {
             self.start = now;
@@ -281,31 +331,33 @@ impl VolumeAnimation {
     }
 }
 
-fn draw_button(ui: &mut egui::Ui, icon: Icon, tooltip: &str, enabled: bool, on: bool, pulse: Option<Pulse>, tokens: &ThemeTokens) -> Response {
-    let sense = if enabled { Sense::click() } else { Sense::hover() };
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(34.0, 30.0), sense);
-    let response = response.on_hover_text(tooltip);
+fn draw_button(ui: &mut egui::Ui, icon: Icon, tooltip: &str, enabled: bool, on: bool, tokens: &ThemeTokens) -> Response {
+    let (rect, response) = button_frame(ui, tooltip, enabled, on, tokens);
     if ui.is_rect_visible(rect) {
-        if on {
-            ui.painter().rect_filled(rect, 5.0, tokens.accent.gamma_multiply(0.28));
-        } else if enabled && response.hovered() {
-            ui.painter().rect_filled(rect, 5.0, tokens.surface_hover);
-        }
         let tint = if enabled { Color32::WHITE } else { Color32::WHITE.gamma_multiply(0.35) };
-        let area = Rect::from_center_size(rect.center(), Vec2::splat(BAR_ICON));
-        match pulse {
-            None => icon.image(ui, BAR_ICON).tint(tint).paint_at(ui, area),
-            Some(pulse) => paint_pulse(ui, icon, area, pulse),
-        }
+        icon.image(ui, BAR_ICON).tint(tint).paint_at(ui, Rect::from_center_size(rect.center(), Vec2::splat(BAR_ICON)));
     }
     response
 }
 
+/// Düğmenin yerini ayırır ve zeminini çizer.
+fn button_frame(ui: &mut egui::Ui, tooltip: &str, enabled: bool, on: bool, tokens: &ThemeTokens) -> (Rect, Response) {
+    let sense = if enabled { Sense::click() } else { Sense::hover() };
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(34.0, 30.0), sense);
+    let response = response.on_hover_text(tooltip);
+    if on {
+        ui.painter().rect_filled(rect, 5.0, tokens.accent.gamma_multiply(0.28));
+    } else if enabled && response.hovered() {
+        ui.painter().rect_filled(rect, 5.0, tokens.surface_hover);
+    }
+    (rect, response)
+}
+
 /// Simgeyi dikey şeritlere bölerek çizer; her şerit sınırının opaklığı ayrı verilir.
-fn paint_pulse(ui: &egui::Ui, icon: Icon, area: Rect, pulse: Pulse) {
+fn paint_strips(ui: &egui::Ui, icon: Icon, area: Rect, pulse: Pulse, waves: u8) {
     const STRIPS: u32 = 24;
     let pixels = (BAR_ICON * ui.ctx().pixels_per_point()).round() as usize;
-    let mut mesh = egui::Mesh::with_texture(icon.texture(ui.ctx(), ui.visuals().dark_mode, pixels).id());
+    let mut mesh = egui::Mesh::with_texture(icon.texture(ui.ctx(), ui.visuals().dark_mode, pixels, waves).id());
     let area = Rect::from_center_size(area.center(), area.size() * pulse.scale());
     for i in 0..=STRIPS {
         let u = i as f32 / STRIPS as f32;
@@ -327,6 +379,20 @@ fn paint_pulse(ui: &egui::Ui, icon: Icon, area: Rect, pulse: Pulse) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn speaker_shows_as_many_waves_as_the_volume() {
+        for (volume, waves) in [(0, 0), (1, 1), (33, 1), (34, 2), (66, 2), (67, 3), (130, 3)] {
+            assert_eq!(wave_count(volume), waves, "%{volume}");
+        }
+        // Orta satırda hoparlör gövdesinin sağında kaç ayrı çizgi var?
+        for waves in 0..=ALL_WAVES {
+            let image = keep_waves(Icon::VolumeOn.decode(true).unwrap(), waves);
+            let row: Vec<bool> = (57..96).map(|x| image[(x, 48)].a() > 150).collect();
+            let lines = row.windows(2).filter(|w| !w[0] && w[1]).count();
+            assert_eq!(lines, usize::from(waves));
+        }
+    }
 
     #[test]
     fn volume_animation_starts_on_change_and_stops() {
