@@ -52,6 +52,7 @@ crossbeam-utils 0.8.23: MIT OR Apache-2.0
 crypto-common 0.1.7: MIT OR Apache-2.0
 cursor-icon 1.2.0: MIT OR Apache-2.0 OR Zlib
 debugid 0.8.0: Apache-2.0
+derive_arbitrary 1.5.0: MIT OR Apache-2.0
 digest 0.10.7: MIT OR Apache-2.0
 directories 6.0.0: MIT OR Apache-2.0
 dirs 5.0.1: MIT OR Apache-2.0
@@ -353,8 +354,10 @@ zeroize 1.9.2: Apache-2.0 OR MIT
 zerotrie 0.2.5: Unicode-3.0
 zerovec 0.11.9: Unicode-3.0
 zerovec-derive 0.11.7: Unicode-3.0
+zip 2.6.1: MIT
 zlib-rs 0.6.10: Zlib
 zmij 1.0.23: MIT
+zopfli 0.8.4: Apache-2.0
 zstd 0.14.6: BSD-3-Clause
 zstd-safe 8.5.0: BSD-3-Clause
 zstd-sys 2.2.1+zstd.1.6.0: BSD-3-Clause AND BSD-2-Clause
