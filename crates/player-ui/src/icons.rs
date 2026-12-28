@@ -17,15 +17,25 @@ pub enum Icon {
     Screenshot,
     Fullscreen,
     ExitFullscreen,
+    Playlist,
 }
 
 /// Tooltip'li simge düğmesi. `enabled` false ise tıklanamaz ve soluk çizilir.
 pub fn icon_button(ui: &mut egui::Ui, icon: Icon, tooltip: &str, enabled: bool, tokens: &ThemeTokens) -> Response {
+    let color = if enabled { tokens.text_primary } else { tokens.text_secondary.gamma_multiply(0.45) };
+    draw_button(ui, icon, tooltip, enabled, color, tokens)
+}
+
+/// Aç/kapat düğmesi: açıkken vurgu rengiyle çizilir.
+pub fn toggle_button(ui: &mut egui::Ui, icon: Icon, tooltip: &str, on: bool, tokens: &ThemeTokens) -> Response {
+    draw_button(ui, icon, tooltip, true, if on { tokens.accent } else { tokens.text_primary }, tokens)
+}
+
+fn draw_button(ui: &mut egui::Ui, icon: Icon, tooltip: &str, enabled: bool, color: Color32, tokens: &ThemeTokens) -> Response {
     let sense = if enabled { Sense::click() } else { Sense::hover() };
     let (rect, response) = ui.allocate_exact_size(Vec2::new(32.0, 26.0), sense);
     let response = response.on_hover_text(tooltip);
     if ui.is_rect_visible(rect) {
-        let color = if enabled { tokens.text_primary } else { tokens.text_secondary.gamma_multiply(0.45) };
         if enabled && response.hovered() {
             ui.painter().rect_filled(rect, 5.0, tokens.surface_hover);
         }
@@ -104,6 +114,12 @@ pub fn paint(p: &egui::Painter, r: Rect, icon: Icon, c: Color32) {
                 c,
             );
             p.circle_stroke(body.center(), h * 0.22, stroke);
+        }
+        Icon::Playlist => {
+            for y in [r.top() + 1.0, cy, r.bottom() - 1.0] {
+                p.circle_filled(Pos2::new(r.left() + 1.5, y), 1.5, c);
+                p.line_segment([Pos2::new(r.left() + w * 0.3, y), Pos2::new(r.right(), y)], stroke);
+            }
         }
         Icon::Fullscreen | Icon::ExitFullscreen => {
             let (l, rt, rr, b) = (r.left(), r.top(), r.right(), r.bottom());

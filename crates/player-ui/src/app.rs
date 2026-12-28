@@ -993,7 +993,7 @@ impl ShApp {
     }
 
     fn controls_bar(&mut self, ui: &mut egui::Ui, tokens: &ThemeTokens) {
-        use crate::icons::{icon_button, Icon};
+        use crate::icons::{icon_button, toggle_button, Icon};
         ui.add_space(4.0);
         let loaded = self.player.loaded;
         let has_playlist = !self.playlist.items().is_empty();
@@ -1054,11 +1054,26 @@ impl ShApp {
             );
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                // Dar pencerede soldaki süreyle çakışmasın: hız seçimi gizlenir (menüde de var), ses kaydırıcısı kısalır.
+                let room = ui.available_width();
+                let show_speed = room >= 430.0;
+                if !show_speed {
+                    ui.spacing_mut().slider_width = (room - 220.0).clamp(20.0, 100.0);
+                }
                 let fs_icon = if self.player.fullscreen { Icon::ExitFullscreen } else { Icon::Fullscreen };
                 let fs_tip = if self.player.fullscreen { tr("Tam ekrandan çık (F)", "Exit full screen (F)") } else { tr("Tam ekran (F)", "Full screen (F)") };
                 if icon_button(ui, fs_icon, fs_tip, true, tokens).clicked() {
                     let ctx = ui.ctx().clone();
                     self.toggle_fullscreen(&ctx);
+                }
+                // Tam ekranda liste paneli çizilmediği için düğmesi de gösterilmez.
+                if !self.player.fullscreen {
+                    let shown = self.config.appearance.show_playlist;
+                    let key = crate::shortcuts::binding_for(&self.config.shortcuts, "playlist").unwrap_or_default();
+                    let tip = if shown { trf!("Oynatma listesini gizle ({key})", "Hide playlist ({key})") } else { trf!("Oynatma listesini göster ({key})", "Show playlist ({key})") };
+                    if toggle_button(ui, Icon::Playlist, &tip, shown, tokens).clicked() {
+                        self.config.appearance.show_playlist = !shown;
+                    }
                 }
                 if icon_button(ui, Icon::Screenshot, tr("Ekran görüntüsü (Ctrl+S)", "Screenshot (Ctrl+S)"), loaded, tokens).clicked() {
                     let ctx = ui.ctx().clone();
@@ -1078,19 +1093,21 @@ impl ShApp {
                     self.set_muted(!self.player.muted);
                 }
 
-                let speed_text = format!("{}x", self.player.speed);
-                egui::ComboBox::from_id_salt("speed_combo")
-                    .width(70.0)
-                    .selected_text(speed_text)
-                    .show_ui(ui, |ui| {
-                        for s in playback::SPEED_STEPS {
-                            let selected = (self.player.speed - s).abs() < 1e-3;
-                            if ui.selectable_label(selected, format!("{s}x")).clicked() {
-                                self.set_speed(*s);
+                if show_speed {
+                    let speed_text = format!("{}x", self.player.speed);
+                    egui::ComboBox::from_id_salt("speed_combo")
+                        .width(70.0)
+                        .selected_text(speed_text)
+                        .show_ui(ui, |ui| {
+                            for s in playback::SPEED_STEPS {
+                                let selected = (self.player.speed - s).abs() < 1e-3;
+                                if ui.selectable_label(selected, format!("{s}x")).clicked() {
+                                    self.set_speed(*s);
+                                }
                             }
-                        }
-                    });
-                ui.label(RichText::new(tr("Hız", "Speed")).color(tokens.text_secondary));
+                        });
+                    ui.label(RichText::new(tr("Hız", "Speed")).color(tokens.text_secondary));
+                }
             });
         });
         ui.add_space(4.0);
@@ -1379,5 +1396,32 @@ mod tests {
     fn separators_do_not_matter() {
         assert!(same_location("G:\\Film\\a.mp4", "G:/Film/a.mp4"));
         assert!(!same_location("G:/Film/a.mp4", "G:/Film/b.mp4"));
+    }
+
+    #[test]
+    fn playlist_button_hides_and_shows_the_list() {
+        use super::*;
+        let dir = std::env::temp_dir().join(format!("shero-playlist-button-{}", std::process::id()));
+        let mut app = ShApp::new(UiConfig::default(), dir.join("config.toml"));
+        let tokens = ThemeTokens::dark(app.config.appearance.letterbox);
+        let ctx = egui::Context::default();
+        let click = |app: &mut ShApp, x: f32| {
+            let pos = egui::pos2(x, 34.0);
+            let button = |pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+            for events in [vec![egui::Event::PointerMoved(pos)], vec![button(true)], vec![button(false)]] {
+                let input = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1100.0, 80.0))),
+                    events,
+                    ..Default::default()
+                };
+                ctx.run_ui(input, |ui| app.controls_bar(ui, &tokens)).textures_delta.clear();
+            }
+            app.config.appearance.show_playlist
+        };
+        // Düğme tam ekran düğmesinin hemen solundadır; yeri yazı tipine göre birkaç piksel oynayabilir.
+        let x = (1000..1060).rev().step_by(4).map(|x| x as f32).find(|x| !click(&mut app, *x)).expect("düğme listeyi gizlemedi");
+        assert!(!app.player.fullscreen);
+        assert!(click(&mut app, x), "düğme listeyi geri göstermedi");
+        assert!(!click(&mut app, x));
     }
 }
